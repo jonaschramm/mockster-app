@@ -93,6 +93,35 @@ struct WebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             failed.wrappedValue = false
+            if ProcessInfo.processInfo.arguments.contains("-selftest") && !selftestRan {
+                selftestRan = true
+                runSelftest(webView)
+            }
+        }
+
+        // Tontest: neues Spiel, Song abspielen, nach 6 Sekunden Spielzeit melden, App beenden.
+        // Start: xcrun simctl launch --console-pty <Simulator> de.jonaschramm.mockster -selftest
+        private var selftestRan = false
+        private func runSelftest(_ webView: WKWebView) {
+            let script = """
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            const tap = (sel) => document.querySelector(sel)?.click();
+            tap('[data-action="new"]'); await wait(500);
+            tap('[data-action="start"]'); await wait(800);
+            tap('[data-action="play"]'); await wait(6000);
+            const d = window.mocksterDebug ? window.mocksterDebug() : null;
+            tap('[data-action="play"]'); await wait(300);
+            localStorage.removeItem('mockster.game');
+            return JSON.stringify(d);
+            """
+            webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let value): print("MOCKSTER_SELFTEST \(value)")
+                case .failure(let error): print("MOCKSTER_SELFTEST_FEHLER \(error)")
+                }
+                fflush(stdout)
+                exit(0)
+            }
         }
     }
 }

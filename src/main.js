@@ -7,6 +7,8 @@ import { createAudio, artFor } from './audio/index.js';
 import * as sp from './audio/spotify.js';
 import * as store from './store.js';
 import * as V from './ui/views.js';
+import * as TV from './ui/table-view.js';
+import { enableDrag } from './ui/drag.js';
 import { toString } from './ui/dom.js';
 
 const params = new URLSearchParams(location.search);
@@ -20,7 +22,7 @@ const songMap = Object.fromEntries(SONGS.map((s) => [s.id, s]));
 const years = SONGS.map((s) => s.year);
 
 const defaultSetup = () => ({
-  teams: [{ name: 'Team 1', side: 0 }, { name: 'Team 2', side: 1 }],
+  teams: [{ name: 'Team 1' }, { name: 'Team 2' }],
   table: WIDE && (NATIVE || navigator.maxTouchPoints > 0),
   target: 10,
   targetTouched: false,
@@ -100,31 +102,30 @@ function hideMediaInfo() {
 }
 
 function render() {
+  // Waehrend eine Karte gezogen wird, nicht neu zeichnen (sonst verschwindet sie unter dem Finger).
+  if (ctx.dragging) return;
   const s = ctx.setup;
+  ctx.screen = { w: window.innerWidth, h: window.innerHeight };
   ctx.poolSize = pool().length;
   ctx.canStart = s.teams.length >= 1 && ctx.poolSize >= s.teams.length + 1 && (TEST || s.sound === 'preview' || (ctx.spotify.loggedIn && s.deviceId && ctx.spotify.premium !== false));
   ctx.saved = ctx.view === 'home' ? store.read('game') : null;
   let view;
-  if (ctx.view === 'setup') view = V.setup(ctx);
-  else if (ctx.view === 'game') {
+  let table = false;
+  if (ctx.view === 'setup') {
+    ctx.seatMap = WIDE && s.table ? TV.seatMap(ctx) : '';
+    view = V.setup(ctx);
+  } else if (ctx.view === 'game') {
     // Spielende ohne aufgedeckten Song (leerer Stapel, beendet): direkt zur Rangliste.
     if (ctx.game.phase === 'over' && !ctx.game.current?.result) ctx.ui.results = true;
-    view = ctx.game.phase === 'over' && ctx.ui.results ? V.over(ctx) : V.game(ctx);
+    if (ctx.game.phase === 'over' && ctx.ui.results) view = V.over(ctx);
+    else if (ctx.game.table && WIDE && (view = TV.tableGame(ctx))) table = true;
+    else view = V.game(ctx);
   }
   else view = V.home(ctx);
-  root.className = `view-${ctx.view}`;
+  root.className = `view-${ctx.view}${table ? ' view-table' : ''}`;
   root.innerHTML = toString(view) + toString(V.sheet(ctx));
-  document.body.classList.toggle('flip', facing() === 1);
   keepAwake(ctx.view === 'game' && ctx.game?.phase !== 'over' && !ctx.ui.results);
   if (TEST) window.__mockster = { game: ctx.game, songs: songMap, view: ctx.view, audio: ctx.audioStatus };
-}
-
-// Tischmodus: Seite (0 = hier, 1 = gegenueber), zu der der Bildschirm zeigt.
-function facing() {
-  const g = ctx.game;
-  if (ctx.view !== 'game' || !g?.sides || ctx.ui.results) return 0;
-  if (ctx.ui.challenger) return g.sides[g.players.findIndex((p) => p.id === ctx.ui.challenger)] || 0;
-  return g.sides[g.turn] || 0;
 }
 
 // ---------- Ton ----------
@@ -194,7 +195,7 @@ function startGame() {
       lives: names.length === 1 ? 3 : null,
     },
   });
-  ctx.game.sides = s.table && WIDE ? s.teams.map((t, i) => t.side ?? i % 2) : null;
+  ctx.game.table = !!(s.table && WIDE);
   resetUi();
   ctx.ui.results = false;
   ctx.view = 'game';
@@ -247,7 +248,7 @@ const actions = {
   'team-add'() {
     const t = ctx.setup.teams;
     if (t.length >= 10) return;
-    t.push({ name: `Team ${t.length + 1}`, side: t.length % 2 });
+    t.push({ name: `Team ${t.length + 1}` });
     autoTarget();
     saveSetup();
   },
@@ -282,11 +283,6 @@ const actions = {
   },
   table(el) {
     ctx.setup.table = el.dataset.v === 'true';
-    saveSetup();
-  },
-  side(el) {
-    const t = ctx.setup.teams[Number(el.dataset.i)];
-    t.side = (t.side ?? Number(el.dataset.i) % 2) ? 0 : 1;
     saveSetup();
   },
   challenges(el) {
@@ -349,6 +345,11 @@ const actions = {
   },
   slot(el) {
     const i = Number(el.dataset.i);
+    if (ctx.game.table) {
+      apply((g) => E.place(g, i, songMap));
+      ctx.ui.slot = null;
+      return;
+    }
     ctx.ui.slot = ctx.ui.slot === i ? null : i;
   },
   place() {
@@ -370,6 +371,7 @@ const actions = {
     if (!ctx.ui.challenger) return;
     const i = Number(el.dataset.i);
     ctx.ui.challengeSlot = ctx.ui.challengeSlot === i ? null : i;
+    if (ctx.game.table && ctx.ui.challengeSlot !== null) actions['challenge-confirm']();
   },
   'challenge-confirm'() {
     const { challenger, challengeSlot } = ctx.ui;
@@ -480,6 +482,27 @@ async function boot() {
 boot();
 
 if (TEST) document.body.classList.add('no-anim');
+
+// Tischmodus: Karte ziehen, Loslassen legt fest.
+enableDrag(root, {
+  start() {
+    ctx.dragging = true;
+  },
+  drop(slot) {
+    ctx.dragging = false;
+    if (slot !== null && ctx.game?.phase === 'listen') apply((g) => E.place(g, slot, songMap));
+    render();
+  },
+});
+// Drehen oder Groesse aendern: Tisch neu anordnen.
+window.addEventListener('resize', () => {
+  if (ctx.view === 'game' && ctx.game?.table) render();
+});
+// Fuer Tests der iPad-App und im Browser: Spielt der Ton wirklich?
+window.mocksterDebug = () => {
+  const el = ctx.audio?.element;
+  return { status: ctx.audioStatus, view: ctx.view, phase: ctx.game?.phase || null, time: el ? el.currentTime : null, paused: el ? el.paused : null };
+};
 if ('serviceWorker' in navigator && import.meta.env.PROD && !TEST && !NATIVE) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

@@ -157,6 +157,7 @@ export function createAudio({ mode, deviceId = null, browserDevice = null }) {
 
   return {
     mode,
+    element: el,
     get status() {
       return status;
     },

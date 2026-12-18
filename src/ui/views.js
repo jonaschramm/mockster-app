@@ -6,9 +6,9 @@ import { activePlayer, canChallenge, freeChallengeSlots, ranking, isCorrectSlot 
 export const TEAM_COLORS = ['#1e6b4f', '#2f5d8a', '#7a3b69', '#b3261e', '#2d7a78', '#5b5b9a', '#6b6a3a', '#3a3a38', '#8a5a8f', '#4f7fa8'];
 const MAX_TEAMS = 10;
 
-const color = (i) => TEAM_COLORS[i % TEAM_COLORS.length];
-const swatch = (i) => html`<span class="swatch" style="background:${color(i)}" aria-hidden="true"></span>`;
-const jokers = (n, max) =>
+export const color = (i) => TEAM_COLORS[i % TEAM_COLORS.length];
+export const swatch = (i) => html`<span class="swatch" style="background:${color(i)}" aria-hidden="true"></span>`;
+export const jokers = (n, max) =>
   html`<span class="jokers" aria-label="${n} Joker">${Array.from({ length: max }, (_, i) => html`<i class="${i < n ? '' : 'off'}"></i>`)}</span>`;
 
 function bar(right = '') {
@@ -34,7 +34,7 @@ export function rulesBody() {
       <li>Joker: Jedes Team startet mit 2, höchstens 5. Titel und Interpret richtig genannt: +1 Joker. Für 1 Joker kann das Team am Zug einen Song überspringen.</li>
       <li>Gleiches Jahr zählt auf beiden Seiten als richtig.</li>
       <li>Erreicht ein Team das Ziel, wird die Runde zu Ende gespielt. Es gewinnt, wer dann die meisten Karten hat, bei Gleichstand mehr Joker.</li>
-      <li>Tischmodus (iPad oder Laptop): Das Gerät liegt in der Mitte und dreht sich zum Team, das dran ist, bei einem Einspruch zum einsprechenden Team.</li>
+      <li>Tischmodus (iPad): Das Gerät liegt in der Mitte, jedes Team hat seine Reihe an seiner Kante. Das Team am Zug zieht die verdeckte Karte aus der Mitte in seine Reihe, Loslassen legt sie fest. Einspruch tippt man in der eigenen Reihe an.</li>
     </ol>
   </div>`;
 }
@@ -65,12 +65,9 @@ function soundLabel(ctx) {
 }
 
 // ---------- Einrichtung ----------
-const sideOf = (t, i) => t.side ?? i % 2;
-
 export function setup(ctx) {
   const s = ctx.setup;
   const n = s.teams.length;
-  const tableOn = ctx.wide && s.table;
   return html`${bar(html`<button class="link" data-action="home">Zurück</button>`)}
   <main class="stack" style="gap:0">
     <section class="block" style="border-top:0;padding-top:0">
@@ -80,7 +77,6 @@ export function setup(ctx) {
           (t, i) => html`<div class="team-row">
             ${swatch(i)}
             <input class="field" data-input="team-name" data-i="${i}" value="${t.name}" maxlength="20" aria-label="Name Team ${i + 1}" autocomplete="off" />
-            ${tableOn ? html`<button class="chip side-btn" data-action="side" data-i="${i}" aria-label="Team ${i + 1} sitzt ${sideOf(t, i) ? 'gegenüber' : 'hier'}">${sideOf(t, i) ? 'gegenüber' : 'hier'}</button>` : ''}
             <button class="icon-btn" data-action="team-remove" data-i="${i}" aria-label="Team ${i + 1} entfernen" ${n <= 1 ? 'disabled' : ''}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
             </button>
@@ -96,9 +92,9 @@ export function setup(ctx) {
           <div class="row"><span class="spacer">Tischmodus</span>
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>
           </div>
-          <p class="note">${s.table
-            ? 'Das Gerät liegt in der Mitte und dreht sich zum Team, das dran ist. Bei jedem Team wählen: sitzt hier (auf deiner Seite) oder gegenüber.'
-            : 'Für ein Gerät, das flach in der Mitte des Tisches liegt.'}</p>
+          ${s.table
+            ? html`<p class="note">Das Gerät liegt flach in der Mitte. Jedes Team hat seine Kartenreihe an seiner Kante. Team 1 sitzt unten, die anderen folgen im Uhrzeigersinn:</p>${ctx.seatMap}`
+            : html`<p class="note">Für ein Gerät, das flach in der Mitte des Tisches liegt.</p>`}
         </section>`
       : ''}
 
@@ -227,7 +223,7 @@ function cardRow(song, extra = '') {
   </div>`;
 }
 
-function dial(ctx) {
+export function dial(ctx) {
   const st = ctx.audioStatus;
   const label = st.loading ? 'Lädt' : st.playing ? 'Pause' : 'Abspielen';
   const holes = Array.from({ length: 49 }, (_, i) => {

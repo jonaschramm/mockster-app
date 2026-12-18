@@ -36,14 +36,16 @@ async function playToEnd(page, { mistakeEvery = 3, challenge = true, maxSteps = 
       const wrong = step % mistakeEvery === 0 && n > 0;
       const slot = wrong ? (good === 0 ? n : 0) : good;
       await page.locator(`[data-action="slot"][data-i="${slot}"]`).click();
-      await page.locator('[data-action="place"]').click();
+      const place = page.locator('[data-action="place"]');
+      if (await place.count()) await place.click();
     } else if (g.phase === 'placed') {
       const btn = page.locator('[data-action="challenge"]').first();
       if (challenge && (await btn.count())) {
         await btn.click();
         const free = page.locator('[data-action="cslot"]:not([disabled])').first();
         await free.click();
-        await page.locator('[data-action="challenge-confirm"]').click();
+        const confirm = page.locator('[data-action="challenge-confirm"]');
+        if (await confirm.count()) await confirm.click();
       }
       await page.locator('[data-action="reveal"]').click();
     } else if (g.phase === 'reveal' || g.phase === 'over') {
@@ -75,7 +77,7 @@ test('3 Teams spielen bis zum Sieg, mit Einspruch', async ({ page }) => {
   await page.locator('[data-action="new"]').click();
   await page.locator('[data-action="target"][data-v="5"]').click();
   await page.locator('[data-action="start"]').click();
-  await expect(page.locator('.score')).toHaveCount(3);
+  await expect(page.locator('.score, .zone')).toHaveCount(3);
   await playToEnd(page);
   await checkFinal(page);
   await expect(page.locator('h1')).toContainText(/gewinnt|Gleichstand/);
@@ -107,14 +109,15 @@ test('10 Teams: Grenze, Ziel passt sich an, eine Runde', async ({ page }) => {
   await expect(page.locator('[data-action="target"][data-v="7"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-input="team-name"]').nth(0).fill('Die <b>Lauten</b>');
   await page.locator('[data-action="start"]').click();
-  await expect(page.locator('.score')).toHaveCount(10);
+  await expect(page.locator('.score, .zone')).toHaveCount(10);
   // Name wird als Text angezeigt, nicht als HTML.
-  await expect(page.locator('.score').first()).toContainText('Die <b>Lauten</b>');
+  await expect(page.locator('.score, .zone').first()).toContainText('Die <b>Lauten</b>');
   for (let t = 0; t < 10; t++) {
     const s = await state(page);
     expect(s.game.turn).toBe(t);
     await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
-    await page.locator('[data-action="place"]').click();
+    const place = page.locator('[data-action="place"]');
+    if (await place.count()) await place.click();
     if ((await state(page)).game.phase === 'placed') await page.locator('[data-action="reveal"]').click();
     await page.locator('[data-action="next"]').click();
   }
@@ -128,7 +131,8 @@ test('Spielstand ueberlebt Neuladen', async ({ page }) => {
   await page.locator('[data-action="start"]').click();
   const s1 = await state(page);
   await page.locator(`[data-action="slot"][data-i="${rightSlot(s1)}"]`).click();
-  await page.locator('[data-action="place"]').click();
+  const place = page.locator('[data-action="place"]');
+  if (await place.count()) await place.click();
   if ((await state(page)).game.phase === 'placed') await page.locator('[data-action="reveal"]').click();
   await page.locator('[data-action="next"]').click();
   const before = (await state(page)).game;
@@ -175,46 +179,120 @@ test('Leerer Stapel: Spiel endet sauber mit Rangliste', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Tischmodus: Bildschirm dreht sich zum Team am Zug und zum Einspruch', async ({ page }, info) => {
-  test.skip(info.project.name === 'handy', 'nur auf grossen Bildschirmen');
-  const errors = watchErrors(page);
-  await page.goto('./?test&seed=5&teams=Hier,Drueben');
+// Verdeckte Karte per Finger (Maus) auf die Luecke k der aktiven Reihe ziehen.
+async function dragTo(page, k) {
+  const from = await page.locator('[data-drag="mystery"]').boundingBox();
+  const to = await page.locator(`.zone.turn [data-action="slot"][data-i="${k}"]`).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+// Der Song, der gerade laeuft, darf vor dem Aufdecken nirgends stehen.
+async function expectHidden(page) {
+  const s = await state(page);
+  const song = s.songs[s.game.current.songId];
+  const text = await page.locator('#app').innerText();
+  // Was schon offen in einer Reihe liegt (gleicher Interpret, gleiches Jahr), darf natuerlich sichtbar sein.
+  const open = s.game.players.flatMap((p) => p.timeline).map((id) => s.songs[id]);
+  if (!open.some((o) => o.title.includes(song.title))) expect(text).not.toContain(song.title);
+  if (!open.some((o) => o.artist.includes(song.artist))) expect(text).not.toContain(song.artist);
+  if (!open.some((o) => o.year === song.year)) expect(text).not.toContain(String(song.year));
+}
+
+test('Song bleibt bis zum Aufdecken verdeckt', async ({ page }) => {
+  await page.goto('./?test&seed=8&teams=A,B,C');
   await page.locator('[data-action="new"]').click();
-  await page.locator('[data-action="table"][data-v="true"]').click();
-  // Team 1 sitzt hier, Team 2 gegenueber (Standard), Team 2 einmal hin und zurueck schalten
-  await expect(page.locator('[data-action="side"][data-i="1"]')).toHaveText('gegenüber');
-  await page.locator('[data-action="side"][data-i="1"]').click();
-  await expect(page.locator('[data-action="side"][data-i="1"]')).toHaveText('hier');
-  await page.locator('[data-action="side"][data-i="1"]').click();
   await page.locator('[data-action="start"]').click();
+  for (let k = 0; k < 6; k++) {
+    await expectHidden(page);
+    const s = await state(page);
+    await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
+    const place = page.locator('[data-action="place"]');
+    if (await place.count()) await place.click();
+    if ((await state(page)).game.phase === 'placed') {
+      await expectHidden(page);
+      await page.locator('[data-action="reveal"]').click();
+    }
+    await page.locator('[data-action="next"]').click();
+  }
+});
 
-  const flipped = () => page.evaluate(() => document.body.classList.contains('flip'));
-  expect(await flipped()).toBe(false);
+for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F']) {
+  test(`Tischmodus ${teams.split(',').length} Teams: Karte ziehen, loslassen, Einspruch, Aufdecken`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'ipad', 'nur iPad');
+    const errors = watchErrors(page);
+    await page.goto(`./?test&seed=11&teams=${teams}`);
+    await page.locator('[data-action="new"]').click();
+    await expect(page.locator('.seatmap')).toBeVisible();
+    await page.locator('[data-action="start"]').click();
+    const n = teams.split(',').length;
+    await expect(page.locator('.zone')).toHaveCount(n);
 
-  // Team 1 setzt, Team 2 legt Einspruch ein: Bildschirm dreht sich zu Team 2
-  let s = await state(page);
-  await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
-  await page.locator('[data-action="place"]').click();
-  await page.locator('[data-action="challenge"]').first().click();
-  expect(await flipped()).toBe(true);
-  await page.locator('[data-action="challenge-cancel"]').click();
-  expect(await flipped()).toBe(false);
-  await page.locator('[data-action="reveal"]').click();
-  await page.locator('[data-action="next"]').click();
+    // Mitte zeigt zum Team am Zug, die verdeckte Karte hat keine Schrift
+    await expect(page.locator('[data-drag="mystery"]')).toHaveText('');
+    for (let turn = 0; turn < n + 1; turn++) {
+      const s = await state(page);
+      const g = s.game;
+      const zoneDeg = await page.locator(`.zone[data-zone="${g.turn}"]`).evaluate((el) => el.style.getPropertyValue('--a'));
+      expect(await page.locator('.center').evaluate((el) => el.style.getPropertyValue('--a'))).toBe(zoneDeg);
+      await expectHidden(page);
 
-  // Team 2 ist dran: gedreht; Klicks funktionieren auch gedreht
-  expect(await flipped()).toBe(true);
-  s = await state(page);
-  await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
-  await page.locator('[data-action="place"]').click();
-  if ((await state(page)).game.phase === 'placed') await page.locator('[data-action="reveal"]').click();
-  await page.locator('[data-action="next"]').click();
-  expect(await flipped()).toBe(false);
+      // Ziehen und loslassen: richtig in jedem zweiten Zug, sonst ganz vorne oder hinten
+      const good = rightSlot(s);
+      const tl = g.players[g.turn].timeline.length;
+      const slot = turn % 2 ? good : good === 0 ? tl : 0;
+      await dragTo(page, slot);
+      const after = (await state(page)).game;
+      expect(after.phase === 'placed' || after.phase === 'reveal').toBe(true);
+      expect(after.current.slot).toBe(slot);
 
-  // Ergebnis zeigt wieder zur eigenen Seite
-  await page.locator('[data-action="menu"]').click();
-  await page.locator('[data-action="quit-ask"]').click();
-  await page.locator('[data-action="quit"]').click();
-  expect(await flipped()).toBe(false);
-  expect(errors).toEqual([]);
+      if (after.phase === 'placed') {
+        // ein anderes Team legt Einspruch ein: Mitte dreht sich zu ihm, Luecke antippen
+        await page.locator('[data-action="challenge"]').first().click();
+        await page.locator('[data-action="cslot"]').first().click();
+        await page.locator('[data-action="reveal"]').click();
+      }
+      await expect(page.locator('.tcard.big .y')).toHaveText(String(s.songs[g.current.songId].year));
+      await page.locator('[data-action="guess"][data-v="yes"]').click();
+      await page.locator('[data-action="next"], [data-action="results"]').click();
+      if (await page.locator('[data-action="again"]').count()) break;
+    }
+    // Daten stimmen: jede Zeitleiste sortiert
+    const end = await state(page);
+    for (const p of end.game.players) {
+      const ys = p.timeline.map((id) => end.songs[id].year);
+      expect([...ys].sort((a, b) => a - b)).toEqual(ys);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Tischmodus: Karte ausserhalb der Reihe loslassen legt nichts fest', async ({ page }, info) => {
+  test.skip(info.project.name !== 'ipad', 'nur iPad');
+  await page.goto('./?test&seed=3&teams=A,B');
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="start"]').click();
+  const from = await page.locator('[data-drag="mystery"]').boundingBox();
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 200, from.y - 60, { steps: 5 });
+  await page.mouse.up();
+  expect((await state(page)).game.phase).toBe('listen');
+  await expect(page.locator('[data-drag="mystery"]')).toBeVisible();
+});
+
+test('Vorschau spielt wirklich Ton (Netz, nicht in CI)', async ({ page }, info) => {
+  test.skip(!!process.env.CI || info.project.name !== 'desktop', 'braucht Netz, einmal reicht');
+  await page.goto('./');
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-action="play"]').click();
+  await expect.poll(async () => (await page.evaluate(() => window.mocksterDebug())).time, { timeout: 15000 }).toBeGreaterThan(1);
+  const d = await page.evaluate(() => window.mocksterDebug());
+  expect(d.paused).toBe(false);
+  expect(d.status.playing).toBe(true);
+  await page.locator('[data-action="play"]').click();
+  await expect.poll(async () => (await page.evaluate(() => window.mocksterDebug())).paused).toBe(true);
 });

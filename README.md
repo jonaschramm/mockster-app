@@ -32,12 +32,16 @@ Spotify-Login per PKCE (kein Secret im Code), App „Music Guess“ im Spotify-D
 
 ## iPad-App und Tischmodus
 
-Auf großen Bildschirmen (ab 900 px, iPad oder Laptop) liegen die Karten quer, die Lücken tippt man direkt an. Im **Tischmodus** liegt das Gerät flach in der Mitte: Jedes Team sitzt „hier“ oder „gegenüber“, und der Bildschirm dreht sich zum Team am Zug, bei einem Einspruch zum einsprechenden Team.
+Im **Tischmodus** liegt das iPad flach in der Mitte. Jedes Team hat seine Kartenreihe an seiner Kante, zu ihm ausgerichtet: 2 Teams gegenüber, 3 als Dreieck, 4 an allen Kanten, ab 5 reihum an den Kanten (Team 1 unten, dann im Uhrzeigersinn; der Sitzplan steht in der Einrichtung).
+
+In der Mitte liegt der aktuelle Song als verdeckte Karte, ohne Jahr und Titel. Das Team am Zug hört, nimmt die Karte mit dem Finger und zieht sie in seine Reihe; die Lücke öffnet sich unter dem Finger, Loslassen legt fest. Andere Teams tippen in ihrer Reihe auf „Einspruch“ und dann auf eine Lücke. Die Mitte dreht sich immer zum Team, das gerade handelt. Passen die Karten nicht nebeneinander, überlappen sie, die Jahreszahl steht dann senkrecht am Rand.
 
 `ios/` enthält eine kleine iPad-App (SwiftUI + WKWebView), die die Website im Vollbild zeigt: nur quer, Bildschirm bleibt an, Ton auch im Stumm-Modus, Tischmodus standardmäßig an.
 
 ```sh
 cd ios && ./install.sh   # iPad per Kabel verbinden; baut, installiert und startet
+# Tontest: App startet ein Spiel, spielt 6 s und meldet Spielzeit und Status
+xcrun devicectl device process launch --console --device <iPad> de.jonaschramm.mockster -selftest
 ```
 
 Mit dem kostenlosen Personal Team läuft die App 7 Tage, dann `./install.sh` erneut ausführen. Beim ersten Mal auf dem iPad dem Entwickler vertrauen: Einstellungen > Allgemein > VPN und Geräteverwaltung. Inhalte kommen von der Website, Updates brauchen also keine Neuinstallation.

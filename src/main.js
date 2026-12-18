@@ -1,8 +1,10 @@
 import './styles.css';
 import classics from '../data/songs.json';
 import mix from '../data/mix.json';
+import xmas from '../data/xmas.json';
+import genreMap from '../data/genres.json';
 import * as E from './game/engine.js';
-import { buildDeck, filterSongs, DECADES } from './game/deck.js';
+import { buildDeck, filterSongs, DECADES, GENRES } from './game/deck.js';
 import { createRng } from './game/rng.js';
 import { createAudio, artFor } from './audio/index.js';
 import * as sp from './audio/spotify.js';
@@ -16,9 +18,11 @@ import { toString } from './ui/dom.js';
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 // Ergaenzungen: Lieblingssongs und Titel haeufiger Kuenstler (Jahre doppelt geprueft, siehe scripts/build-mix.mjs).
-// Reproduzierbare Tests nutzen nur die Basisliste.
-const extras = TEST ? [] : mix;
-const SONGS = [...classics, ...extras];
+// Weihnachtslieder (data/xmas.json) kommen nur in den Stapel, wenn das Genre gewaehlt ist.
+// Reproduzierbare Tests nutzen nur die Basisliste und die Weihnachtslieder.
+const extras = TEST ? xmas : [...mix, ...xmas];
+// Genres je Song stehen in data/genres.json (scripts/gemini-genres.mjs).
+const SONGS = [...classics, ...extras].map((s) => (s.g || !genreMap[s.id] ? s : { ...s, g: genreMap[s.id] }));
 // Grosser Bildschirm (iPad, Laptop): Zeitleiste quer, Tischmodus moeglich.
 const WIDE = matchMedia('(min-width: 900px)').matches;
 // Die iPad-App setzt window.mocksterNative, bevor die Seite laedt.
@@ -34,6 +38,8 @@ const defaultSetup = () => ({
   targetTouched: false,
   lang: 'all',
   decades: DECADES.slice(),
+  genres: [],
+  mode: 'classic',
   startJokers: 2,
   challenges: true,
   finishRound: true,
@@ -63,7 +69,39 @@ const ctx = {
 function pool() {
   // Vorschau braucht eine bestaetigte iTunes-Vorschau; mit Spotify sind alle Songs spielbar.
   const list = ctx.setup.sound === 'preview' ? SONGS.filter((s) => s.it) : SONGS;
-  return filterSongs(list, { decades: ctx.setup.decades, lang: ctx.setup.lang });
+  return filterSongs(list, { decades: ctx.setup.decades, lang: ctx.setup.lang, genres: ctx.setup.genres || [] });
+}
+// Songs je Genre bei der aktuellen Auswahl von Sprache und Jahrzehnten (fuer die Genre-Knoepfe).
+function genreCounts() {
+  const list = ctx.setup.sound === 'preview' ? SONGS.filter((s) => s.it) : SONGS;
+  const base = filterSongs(list, { decades: ctx.setup.decades, lang: ctx.setup.lang, genres: GENRES.map(([g]) => g) });
+  const c = {};
+  for (const s of base) for (const g of s.g || []) c[g] = (c[g] || 0) + 1;
+  return c;
+}
+
+// Blitz: Uhr pro Karte. Laeuft neben dem Spielzustand, damit Neuzeichnen sie nicht zuruecksetzt.
+let blitz = { key: null, end: 0, timer: null };
+function blitzClock() {
+  const g = ctx.view === 'game' ? ctx.game : null;
+  const on = !!(g && g.settings.mode === 'blitz' && g.phase === 'listen' && g.current);
+  const key = on ? g.current.songId : null;
+  const total = (g?.settings.seconds || 30) * 1000;
+  if (key !== blitz.key) {
+    clearTimeout(blitz.timer);
+    blitz = { key, end: on ? Date.now() + total : 0, timer: on ? setTimeout(onTimeUp, total) : null };
+  }
+  ctx.blitz = on ? { left: Math.max(0, blitz.end - Date.now()), total } : null;
+}
+function onTimeUp() {
+  // Wer gerade zieht, darf die Karte noch ablegen.
+  if (ctx.dragging) {
+    blitz.timer = setTimeout(onTimeUp, 300);
+    return;
+  }
+  if (ctx.view !== 'game' || ctx.game?.phase !== 'listen') return;
+  apply((g) => E.timeUp(g, songMap));
+  render();
 }
 function saveSetup() {
   store.write('setup', ctx.setup);
@@ -107,7 +145,7 @@ document.addEventListener('visibilitychange', () => keepAwake(ctx.view === 'game
 // Sperrbildschirm und Kontrollzentrum zeigen keinen Songtitel.
 function hideMediaInfo() {
   if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Mockster', artist: 'Song läuft', album: '' });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Paulali', artist: 'Song läuft', album: '' });
 }
 
 function render() {
@@ -116,6 +154,8 @@ function render() {
   const s = ctx.setup;
   ctx.screen = { w: window.innerWidth, h: window.innerHeight };
   ctx.poolSize = pool().length;
+  if (ctx.view === 'setup') ctx.genreCount = genreCounts();
+  blitzClock();
   ctx.canStart = s.teams.length >= 1 && ctx.poolSize >= s.teams.length + 1 && (TEST || s.sound === 'preview' || (ctx.spotify.loggedIn && s.deviceId && ctx.spotify.premium !== false));
   ctx.saved = ctx.view === 'home' ? store.read('game') : null;
   if (ctx.saved) {
@@ -125,7 +165,7 @@ function render() {
   let view;
   let table = false;
   if (ctx.view === 'setup') {
-    ctx.seatMap = WIDE && s.table ? TV.seatMap(ctx) : '';
+    ctx.seatMap = WIDE && s.table && s.mode !== 'coop' ? TV.seatMap(ctx) : '';
     view = V.setup(ctx);
   } else if (ctx.view === 'game') {
     // Spielende ohne aufgedeckten Song (leerer Stapel, beendet): direkt zur Rangliste.
@@ -136,7 +176,22 @@ function render() {
   }
   else view = V.home(ctx);
   root.className = `view-${ctx.view}${table ? ' view-table' : ''}`;
+  // Lage der Karten vor dem Neuzeichnen merken: verschobene Karten gleiten an den neuen Platz.
+  const was = new Map();
+  for (const el of root.querySelectorAll('.zone .tcard[data-id]')) was.set(el.closest('.zone').dataset.zone + ':' + el.dataset.id, parseFloat(el.style.left));
+  const now = performance.now();
+  const f = ctx.fx && now - ctx.fx.at < 2000 ? ctx.fx : null;
+  root.dataset.fx = f ? f.names : '';
+  root.style.setProperty('--fx-t', f ? `${Math.round(f.at - now)}ms` : '0ms');
   root.innerHTML = toString(view) + toString(V.sheet(ctx));
+  if (!REDUCED && was.size) {
+    for (const el of root.querySelectorAll('.zone .tcard[data-id]')) {
+      const from = was.get(el.closest('.zone').dataset.zone + ':' + el.dataset.id);
+      const to = parseFloat(el.style.left);
+      if (from != null && Math.abs(from - to) > 1) el.animate([{ translate: `${from - to}px 0` }, { translate: '0 0' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
+  if (f && !REDUCED) countUp();
   keepAwake(ctx.view === 'game' && ctx.game?.phase !== 'over' && !ctx.ui.results);
   if (TEST) window.__mockster = { game: ctx.game, songs: songMap, view: ctx.view, audio: ctx.audioStatus };
 }
@@ -194,7 +249,9 @@ async function refreshSpotify() {
 // ---------- Spielaktionen ----------
 function startGame() {
   const s = ctx.setup;
-  const names = s.teams.map((t, i) => t.name.trim() || `Team ${i + 1}`);
+  // Gemeinsam: alle spielen an einer Reihe.
+  const coop = s.mode === 'coop';
+  const names = coop ? ['Alle zusammen'] : s.teams.map((t, i) => t.name.trim() || `Team ${i + 1}`);
   const seed = TEST && params.get('seed') ? Number(params.get('seed')) : Date.now();
   const deck = buildDeck(pool(), createRng(seed), TEST ? [] : store.read('recent', []));
   ctx.game = E.createGame({
@@ -208,11 +265,13 @@ function startGame() {
       finishRound: s.finishRound,
       guessAll: s.guessAll !== false,
       lives: names.length === 1 ? 3 : null,
+      mode: s.mode || 'classic',
+      ...(TEST && params.get('secs') ? { seconds: Number(params.get('secs')) } : {}),
     },
   });
   ctx.game.table = !!(s.table && WIDE);
-  ctx.game.seats = validSeats(s.seats, names.length) ? s.seats : null;
-  ctx.game.avatars = s.teams.map((t) => (ctx.profiles.some((p) => p.id === t.profileId) ? t.profileId : null));
+  ctx.game.seats = !coop && validSeats(s.seats, names.length) ? s.seats : null;
+  ctx.game.avatars = coop ? [null] : s.teams.map((t) => (ctx.profiles.some((p) => p.id === t.profileId) ? t.profileId : null));
   resetUi();
   ctx.ui.results = false;
   ctx.view = 'game';
@@ -220,10 +279,46 @@ function startGame() {
   prepareCurrent();
 }
 
+// Einmalige Animationen nach einem Spielschritt: Namen und Startzeit.
+// render() setzt sie als data-fx an #app; --fx-t laesst sie nach einem Neuzeichnen weiterlaufen statt neu zu starten.
+// Tests laufen ohne Bewegung, damit Texte und Positionen sofort stimmen.
+const REDUCED = TEST || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function effects(a, b) {
+  const fx = [];
+  if (!a || !b) return fx;
+  if (a.phase === 'listen' && b.phase === 'placed') fx.push('place');
+  if (b.current?.result && !a.current?.result) fx.push('flip', b.current.result.correct && !b.current.result.pending ? 'ok' : b.current.result.correct ? 'wait' : 'bad');
+  if (b.phase === 'listen' && b.current && b.current.songId !== a.current?.songId) fx.push('deal');
+  if (b.current?.guessJoker && !a.current?.guessJoker) fx.push('joker');
+  if (a.current?.result?.pending && b.current?.result && !b.current.result.pending) fx.push(b.current.result.lost ? 'lost' : 'keep');
+  if ((b.current?.challenges?.length || 0) > (a.current?.challenges?.length || 0)) fx.push('challenge');
+  return fx;
+}
+function fx(names) {
+  if (names.length && !REDUCED) ctx.fx = { names: names.join(' '), at: performance.now() };
+}
+// Jahreszahl beim Aufdecken hochzaehlen
+let counting = false;
+function countUp() {
+  const f = ctx.fx;
+  if (!f || !/\bflip\b/.test(f.names) || counting) return;
+  counting = true;
+  requestAnimationFrame(step);
+}
+function step() {
+  const f = ctx.fx;
+  const t = f && /\bflip\b/.test(f.names) ? Math.min(1, (performance.now() - f.at - 250) / 650) : 1;
+  const e = 1 - Math.pow(1 - Math.max(0, t), 3);
+  for (const el of root.querySelectorAll('[data-count]')) el.textContent = Math.round(Number(el.dataset.count) - 40 * (1 - e));
+  if (t < 1) requestAnimationFrame(step);
+  else counting = false;
+}
+
 function apply(fn) {
   try {
     const before = ctx.game;
     ctx.game = fn(ctx.game);
+    fx(effects(before, ctx.game));
     if (ctx.game.phase === 'reveal' || (ctx.game.phase === 'over' && before.phase !== 'over' && ctx.game.current)) {
       if (!TEST) store.pushRecent(ctx.game.current.songId);
     }
@@ -255,6 +350,9 @@ const actions = {
   },
   rules() {
     ctx.ui.sheet = 'rules';
+  },
+  sheet(el) {
+    ctx.ui.sheet = el.dataset.v;
   },
   'close-sheet'() {
     ctx.ui.sheet = null;
@@ -328,6 +426,22 @@ const actions = {
   },
   lang(el) {
     ctx.setup.lang = el.dataset.v;
+    saveSetup();
+  },
+  mode(el) {
+    ctx.setup.mode = el.dataset.v;
+    saveSetup();
+  },
+  genre(el) {
+    const set = new Set(ctx.setup.genres || []);
+    const g = el.dataset.v;
+    if (set.has(g)) set.delete(g);
+    else set.add(g);
+    ctx.setup.genres = GENRES.map(([x]) => x).filter((x) => set.has(x));
+    saveSetup();
+  },
+  'genre-all'() {
+    ctx.setup.genres = [];
     saveSetup();
   },
   decade(el) {
@@ -643,6 +757,7 @@ enableSeatDrag(root, {
       seats[d.i] = { e, t: seatT(e, d.x, d.y, W, H) };
       g.seats = seats;
       ctx.setup.seats = seats;
+      fx(['seat']);
       saveSetup();
       saveGame();
     }

@@ -1,14 +1,14 @@
 {
-  "name": "Mockster",
-  "short_name": "Mockster",
+  "name": "Paulali",
+  "short_name": "Paulali",
   "description": "Musik-Zeitleisten-Partyspiel für Teams, ohne Karten.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ecebe7",
-  "theme_color": "#ecebe7",
+  "background_color": "#eeebf3",
+  "theme_color": "#eeebf3",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

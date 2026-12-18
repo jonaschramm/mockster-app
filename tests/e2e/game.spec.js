@@ -167,8 +167,9 @@ test('Leerer Stapel: Spiel endet sauber mit Rangliste', async ({ page }) => {
   await page.goto('./?test&seed=2&teams=A,B');
   await page.locator('[data-action="new"]').click();
   // nur die 50er: kleiner Stapel, hohes Ziel
-  await page.locator('summary', { hasText: 'Jahrzehnte' }).click();
+  await page.locator('[data-action="sheet"][data-v="decades"]').click();
   for (const d of [1960, 1970, 1980, 1990, 2000, 2010, 2020]) await page.locator(`[data-action="decade"][data-v="${d}"]`).click();
+  await page.locator('.sheet [data-action="close-sheet"]').last().click();
   await page.locator('[data-action="target"][data-v="15"]').click();
   await page.locator('[data-action="start"]').click();
   // immer ueberspringen bzw. falsch setzen, bis der Stapel leer ist
@@ -330,10 +331,11 @@ for (const [width, height] of [[1024, 768], [1180, 820], [1376, 1032]]) {
       const overflow = () => page.locator('#app, .setup-cols > .col').evaluateAll(els =>
         els.some(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1));
       expect(await overflow()).toBe(false);
-      for (const summary of await page.locator('summary').all()) {
-        await summary.click();
+      for (const v of ['decades', 'settings']) {
+        await page.locator(`[data-action="sheet"][data-v="${v}"]`).click();
+        await expect(page.locator('.sheet')).toBeVisible();
         expect(await overflow()).toBe(false);
-        await summary.click();
+        await page.locator('.sheet [data-action="close-sheet"]').last().click();
       }
     }
   });
@@ -401,5 +403,55 @@ test('Profile mit Foto, Joker fuer jedes Team, Reihe verschieben', async ({ page
   await page.locator('.profile-row', { hasText: 'Jona' }).locator('[data-action="profile-delete-ask"]').click();
   await page.locator('[data-action="profile-delete"]').click();
   await expect(page.locator('.profile-row', { hasText: 'Jona' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Genres und Spielmodi: Weihnachten, Profi, Blitz, Gemeinsam', async ({ page }, info) => {
+  test.skip(info.project.name !== 'ipad', 'nur iPad');
+  const errors = watchErrors(page);
+  const begin = async (q, mode, genre) => {
+    await page.goto('./?test&seed=3&teams=A,B' + q);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('./?test&seed=3&teams=A,B' + q);
+    await page.locator('[data-action="new"]').click();
+    await page.locator(`[data-action="mode"][data-v="${mode}"]`).click();
+    if (genre) await page.locator(`[data-action="genre"][data-v="${genre}"]`).click();
+    await page.locator('[data-action="start"]').click();
+    return state(page);
+  };
+
+  // Nur Weihnachten: alle Karten im Stapel sind Weihnachtslieder
+  let s = await begin('', 'classic', 'xmas');
+  const ids = [...s.game.deck, ...s.game.players.flatMap((p) => p.timeline), s.game.current.songId];
+  expect(ids.length).toBeGreaterThan(20);
+  for (const id of ids) expect(s.songs[id].g).toContain('xmas');
+
+  // Profi: richtig eingeordnet, ohne Titel und Interpret ist die Karte weg
+  s = await begin('', 'pro');
+  await dragTo(page, rightSlot(s));
+  const reveal = page.locator('[data-action="reveal"]');
+  if (await reveal.count()) await reveal.click();
+  s = await state(page);
+  const id = s.game.current.songId;
+  expect(s.game.current.result.pending).toBe(true);
+  await expect(page.locator('.tcard.new.pending')).toHaveCount(1);
+  await page.locator('.zone.turn [data-action="guess"][data-v="no"]').click();
+  expect((await state(page)).game.players[0].timeline).not.toContain(id);
+  await page.locator('.zone.turn [data-action="guess-undo"]').click();
+  await page.locator('.zone.turn [data-action="guess"][data-v="yes"]').click();
+  expect((await state(page)).game.players[0].timeline).toContain(id);
+
+  // Blitz: nach Ablauf der Zeit ist die Karte weg
+  s = await begin('&secs=1', 'blitz');
+  await expect(page.locator('.center .clock')).toHaveCount(1);
+  await expect.poll(async () => (await state(page)).game.phase, { timeout: 4000 }).toBe('reveal');
+  expect((await state(page)).game.current.result.timeout).toBe(true);
+  await expect(page.locator('.c-label b').first()).toContainText('Zeit um');
+
+  // Gemeinsam: eine Reihe, 3 Leben
+  s = await begin('', 'coop');
+  expect(s.game.players.map((p) => p.name)).toEqual(['Alle zusammen']);
+  expect(s.game.players[0].lives).toBe(3);
+  await expect(page.locator('.zone')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

@@ -1,35 +1,35 @@
-/* Mockster: schlicht, Haarlinien, eine Akzentfarbe. */
+/* Paulali: schlicht, Haarlinien, Flieder als Akzent. Richtig bleibt gruen, falsch rot. */
 :root {
-  --bg: #ecebe7;
-  --surface: #f7f6f3;
-  --ink: #1b1b19;
-  --muted: #6a6964;
-  --line: #cdcac3;
-  --line-strong: #9e9b94;
-  --accent: #1e6b4f;
+  --bg: #eeebf3;
+  --surface: #f8f6fb;
+  --ink: #1d1a24;
+  --muted: #6b6578;
+  --line: #d3cede;
+  --line-strong: #a39cb3;
+  --accent: #5b3fa0;
   --accent-ink: #ffffff;
   --ok: #1e6b4f;
   --bad: #b3261e;
   --radius: 10px;
-  --card: #fbfaf7;
-  --back: #1f1f1d;
+  --card: #fdfcff;
+  --back: #2a2140;
   --font: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #141413;
-    --surface: #1d1d1b;
-    --ink: #ebe9e3;
-    --muted: #96948d;
-    --line: #34332f;
-    --line-strong: #5a5852;
-    --accent: #4caf7d;
-    --accent-ink: #141413;
+    --bg: #15131a;
+    --surface: #1e1b25;
+    --ink: #ece8f3;
+    --muted: #9a94a6;
+    --line: #34303d;
+    --line-strong: #5c566a;
+    --accent: #a58be0;
+    --accent-ink: #15131a;
     --ok: #5cbf8c;
     --bad: #e35b79;
-    --card: #242422;
-    --back: #34332f;
+    --card: #26222e;
+    --back: #3a3150;
   }
 }
 
@@ -181,7 +181,7 @@ details[open] summary { margin-bottom: 8px; }
 .card .meta { font-size: 14px; line-height: 1.3; min-width: 0; }
 .card .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .meta .t { font-weight: 500; }
-.card.new { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card.new { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
 .slot {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 12px;
   border: 0; background: transparent; color: var(--muted); font-size: 13px;
@@ -379,7 +379,7 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
 .tcard .t { margin-top: auto; font-size: clamp(10px, calc(var(--ch) * .07), 14px); font-weight: 600; line-height: 1.2;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tcard .r { font-size: clamp(9px, calc(var(--ch) * .065), 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tcard.new { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 6px 14px rgb(0 0 0 / .1); }
+.tcard.new { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok), 0 6px 14px rgb(0 0 0 / .1); }
 .tcard.ghost { border: 2px dashed var(--bad); background: transparent; box-shadow: none; }
 .tcard.ghost .y { color: var(--bad); }
 /* Cover oben auf der Karte */
@@ -432,7 +432,7 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
   mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
   animation: spin 3s linear infinite;
 }
-.center.ok .disc { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
+.center.ok .disc { border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok); }
 .center.bad .disc { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad); }
 @keyframes spin { to { transform: rotate(1turn); } }
 .c-label {
@@ -442,7 +442,7 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
 }
 .c-label b { font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c-label span { color: var(--muted); font-size: .92em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.center.ok .c-label b { color: var(--accent); }
+.center.ok .c-label b { color: var(--ok); }
 .center.bad .c-label b { color: var(--bad); }
 .tcard.mystery { transform: rotate(var(--deg)); }
 .tcard.back.paused i, .tcard.back.loading i { width: 30px; height: 30px; margin: -15px; box-shadow: 0 0 0 6px var(--back); }
@@ -459,7 +459,7 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
 }
 .disc-btn svg { width: 46%; }
 .disc-btn:disabled { background: var(--line-strong); }
-.disc-btn.art { width: calc(var(--c) * .44); height: calc(var(--c) * .44); background: var(--back); animation: flip .5s ease-out; }
+.disc-btn.art { width: calc(var(--c) * .44); height: calc(var(--c) * .44); background: var(--back); }
 .disc-btn.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .disc-btn.art img { opacity: .27; }
 .disc-btn.art { background: #141413; }
@@ -472,13 +472,10 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
   display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0;
 }
 .c-menu i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); }
-/* Aufgedeckt wie eine umgedrehte Karte */
-.tcard.new, .tcard.ghost { animation: flip .55s ease-out; }
-@keyframes flip { from { transform: rotateY(90deg); } to { transform: none; } }
 /* Schmale Reihen: nur die Knoepfe, ohne Erklaertext */
 .zone { container-type: inline-size; }
 @container (max-width: 560px) { .zone-head .lbl { display: none; } }
-@media (prefers-reduced-motion: reduce) { .tcard.new, .tcard.ghost, .disc-btn.art, .center.playing .disc::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .center.playing .disc::before { animation: none; } }
 
 .row.dense .tcard { padding: 0; align-items: center; justify-content: center; border-radius: 4px; }
 .row.dense .y { writing-mode: vertical-rl; transform: rotate(180deg); font-size: min(22px, var(--cw) * .85, var(--ch) * .32); }
@@ -486,7 +483,6 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
 .row.dense .gap::after { width: min(14px, var(--hit) * .65); height: min(14px, var(--hit) * .65); margin: 0; transform: translate(-50%, -50%); }
 .row.dense .gap { top: -8px; height: calc(var(--ch) + 8px); }
 .row.dense .gap::after { top: 10px; }
-.answered :is(.tcard, .disc-btn.art) { animation: none; }
 @container (max-width: 350px) {
   .zone-head { left: 6px; right: 6px; gap: 4px; font-size: 13px; }
   .zone-head .chip { font-size: 12px; padding: 0 6px; }
@@ -528,3 +524,82 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
   .view-game .rank { padding: 4px 0; }
   .view-setup .bar { padding-bottom: 6px; }
 }
+
+/* Genres */
+.chips.genres { margin-top: 10px; gap: 6px; }
+.chips.genres .chip { min-height: 34px; padding: 0 11px; }
+.chip .cnt { font-size: 12px; opacity: .55; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.chip:disabled { opacity: .35; }
+/* Profi: Karte zaehlt erst mit Titel und Interpret */
+.tcard.new.pending { border-style: dashed; }
+/* Blitz-Uhr */
+.clock { position: absolute; inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px); transform: rotate(-90deg); pointer-events: none; overflow: visible; }
+.clock circle { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100 100; animation-name: clock; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes clock { 0% { stroke-dashoffset: 0; } 70% { stroke: var(--ink); } 100% { stroke-dashoffset: 100; stroke: var(--bad); } }
+.blitz-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: 6px 0 12px; }
+.blitz-bar i { display: block; height: 100%; background: var(--ink); transform-origin: left; animation-name: bar; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes bar { from { transform: scaleX(1); } 70% { background: var(--ink); } to { transform: scaleX(0); background: var(--bad); } }
+
+/* ---------- Animationen ----------
+   Einmalig nach einem Spielschritt: main.js setzt data-fx am #app (z. B. "flip ok") und --fx-t,
+   damit ein Neuzeichnen die Animation fortsetzt statt sie neu zu starten. */
+#app { --fx-t: 0ms; }
+/* Neue Karte in der Mitte: wird ausgeteilt */
+[data-fx~="deal"] .tcard.mystery { animation: deal .5s cubic-bezier(.2,.8,.2,1) var(--fx-t) backwards; }
+@keyframes deal { from { opacity: 0; scale: .6; translate: 0 -30px; } }
+[data-fx~="deal"] .zone.turn .zone-head .avatar { animation: glow 1.4s ease-in-out infinite alternate, hello .6s cubic-bezier(.3,1.6,.5,1) var(--fx-t) backwards; }
+@keyframes hello { from { scale: .6; } }
+/* Abgelegt: Karte setzt sich in die Reihe */
+[data-fx~="place"] .tcard.placed { animation: settle .4s cubic-bezier(.2,.8,.2,1) var(--fx-t) backwards; }
+@keyframes settle { from { scale: 1.15; translate: 0 -10px; box-shadow: 0 18px 40px rgb(0 0 0 / .3); } }
+/* Aufdecken: Karte dreht sich um, erst Rueckseite, dann Vorderseite */
+[data-fx~="flip"] :is(.tcard.new, .tcard.ghost, .disc-btn.art) { animation: turn .7s ease-in-out var(--fx-t) backwards; }
+[data-fx~="flip"] :is(.tcard.new, .tcard.ghost)::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; background: var(--back); pointer-events: none; opacity: 0;
+  animation: turn-face .7s linear var(--fx-t) backwards;
+}
+@keyframes turn {
+  0% { transform: perspective(700px) rotateY(0); }
+  50% { transform: perspective(700px) rotateY(90deg); }
+  50.01% { transform: perspective(700px) rotateY(-90deg); }
+  100% { transform: perspective(700px) rotateY(0); }
+}
+@keyframes turn-face { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+/* Richtig: gruener Ring breitet sich aus. Falsch: Karte schuettelt sich. */
+[data-fx~="ok"] .tcard.new { animation: turn .7s ease-in-out var(--fx-t) backwards, ring-ok 1s ease-out calc(var(--fx-t) + .7s) backwards; }
+[data-fx~="keep"] .tcard.new { animation: ring-ok 1s ease-out var(--fx-t) backwards; }
+@keyframes ring-ok { from { box-shadow: 0 0 0 2px var(--ok), 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent); } to { box-shadow: 0 0 0 2px var(--ok), 0 0 0 18px color-mix(in srgb, var(--ok) 0%, transparent); } }
+[data-fx~="bad"] .tcard.ghost { animation: turn .7s ease-in-out var(--fx-t) backwards, shake .45s ease-in-out calc(var(--fx-t) + .7s); }
+@keyframes shake { 20%, 60% { translate: -6px 0; } 40%, 80% { translate: 6px 0; } }
+[data-fx~="ok"] .center .disc { animation: ripple-ok 1.1s ease-out calc(var(--fx-t) + .5s) backwards; }
+[data-fx~="bad"] .center .disc { animation: ripple-bad 1.1s ease-out calc(var(--fx-t) + .5s) backwards; }
+@keyframes ripple-ok { from { box-shadow: 0 0 0 3px var(--ok), 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } to { box-shadow: 0 0 0 3px var(--ok), 0 0 0 40px color-mix(in srgb, var(--ok) 0%, transparent); } }
+@keyframes ripple-bad { from { box-shadow: 0 0 0 3px var(--bad), 0 0 0 0 color-mix(in srgb, var(--bad) 45%, transparent); } to { box-shadow: 0 0 0 3px var(--bad), 0 0 0 40px color-mix(in srgb, var(--bad) 0%, transparent); } }
+/* Joker dazu: Punkt springt auf, "+1" steigt auf */
+.jokers { position: relative; }
+[data-fx~="joker"] .jokers i.new { animation: pop .6s cubic-bezier(.3,1.6,.5,1) var(--fx-t) backwards; }
+@keyframes pop { from { scale: 0; } 60% { scale: 1.7; } }
+[data-fx~="joker"] .jokers.gain::after {
+  content: "+1"; position: absolute; left: 100%; top: -6px; margin-left: 4px; font-size: 13px; font-weight: 600; color: var(--accent);
+  animation: float-up 1.3s ease-out var(--fx-t) both;
+}
+@keyframes float-up { from { opacity: 0; translate: 0 6px; } 20% { opacity: 1; } to { opacity: 0; translate: 0 -16px; } }
+/* Einspruch: Markierung faellt in die Luecke */
+[data-fx~="challenge"] .cmark:last-of-type { animation: drop .4s cubic-bezier(.3,1.5,.5,1) var(--fx-t) backwards; }
+@keyframes drop { from { opacity: 0; translate: 0 -24px; } }
+/* Reihe an eine andere Kante gezogen */
+[data-fx~="seat"] .zone { animation: zone-in .35s ease-out var(--fx-t) backwards; }
+@keyframes zone-in { from { opacity: .3; } }
+/* Blitz: letzte 5 Sekunden tickt die Uhr */
+.clock { animation: tick .5s ease-in-out infinite alternate; }
+@keyframes tick { to { scale: 1.05; } }
+/* Phone-Ansicht: Aufdecken */
+[data-fx~="flip"] .reveal img { animation: turn .7s ease-in-out var(--fx-t) backwards; }
+/* Ergebnis: Platzierungen kommen nacheinander, Platz 1 zuletzt hervorgehoben */
+.view-game .rank-wrap { animation: rise .45s ease-out calc(var(--i) * 110ms + 150ms) backwards; }
+.view-game .rank-wrap:first-child .count { animation: pop .7s cubic-bezier(.3,1.6,.5,1) .6s backwards; display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+  #app [class], #app [class]::after { animation: none !important; }
+}
+
+.setup-cols .more { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 6px; }

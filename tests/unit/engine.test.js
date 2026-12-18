@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createGame, place, challenge, reveal, next, skip, markGuess, unmarkGuess,
+  createGame, place, challenge, reveal, next, skip, markGuess, unmarkGuess, timeUp,
   isCorrectSlot, insertSorted, freeChallengeSlots, canChallenge, ranking,
 } from '../../src/game/engine.js';
 import { createRng } from '../../src/game/rng.js';
@@ -282,4 +282,43 @@ it('kein weiterer Einspruch, wenn alle Lücken belegt sind', () => {
   expect(canChallenge(taken, 'p2')).toBe(false);
   expect(taken.current.result).toBeNull();
   expect(reveal(taken, songs).current.result.cardTo).toBe('p1');
+});
+
+describe('Spielmodi', () => {
+  const songs = {
+    a: { id: 'a', year: 1970 },
+    b: { id: 'b', year: 1980 },
+    c: { id: 'c', year: 1990 },
+    d: { id: 'd', year: 2000 },
+    e: { id: 'e', year: 2010 },
+    f: { id: 'f', year: 1960 },
+  };
+  const start = (mode, names = ['A', 'B']) => createGame({ names, songs, deck: ['a', 'b', 'c', 'd', 'e', 'f'], settings: { mode, challenges: false } });
+  const right = (g) => {
+    const tl = g.players[g.turn].timeline;
+    for (let k = 0; k <= tl.length; k++) if (isCorrectSlot(tl, k, songs[g.current.songId].year, songs)) return k;
+  };
+
+  it('Profi: Karte zaehlt nur mit Titel und Interpret', () => {
+    let g = place(start('pro'), right(start('pro')), songs);
+    expect(g.settings.guessAll).toBe(false);
+    expect(g.current.result.pending).toBe(true);
+    const kept = markGuess(g, true);
+    expect(kept.players[0].timeline).toContain(g.current.songId);
+    const lost = markGuess(g, false);
+    expect(lost.players[0].timeline).not.toContain(g.current.songId);
+    expect(lost.current.result.lost).toBe(true);
+    expect(unmarkGuess(lost).players[0].timeline).toContain(g.current.songId);
+    // Weiter ohne Angabe: Karte ist weg
+    expect(next(g).players[0].timeline).not.toContain(g.current.songId);
+  });
+
+  it('Blitz: Zeit um zaehlt wie falsch', () => {
+    const g0 = start('blitz', ['A']);
+    const g = timeUp(g0, songs);
+    expect(g.phase).toBe('reveal');
+    expect(g.current.result).toMatchObject({ correct: false, timeout: true, year: songs[g0.current.songId].year });
+    expect(g.players[0].timeline).toHaveLength(1);
+    expect(() => timeUp(g, songs)).toThrow();
+  });
 });

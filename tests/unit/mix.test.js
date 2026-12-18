@@ -21,3 +21,26 @@ describe('Ergänzungen data/mix.json', () => {
     }
   });
 });
+
+describe('Weihnachtslieder und Genres', async () => {
+  const xmas = (await import('../../data/xmas.json')).default;
+  const genres = (await import('../../data/genres.json')).default;
+  const { GENRES } = await import('../../src/game/deck.js');
+  it('Weihnachtslieder haben alle Felder und das Genre xmas', () => {
+    expect(xmas.length).toBeGreaterThan(40);
+    for (const s of xmas) {
+      expect(s.id && s.title && s.artist && s.sp && s.img, JSON.stringify(s)).toBeTruthy();
+      expect(s.year >= 1940 && s.year <= new Date().getFullYear(), s.id).toBe(true);
+      expect(s.g).toContain('xmas');
+    }
+  });
+  it('keine doppelten IDs ueber alle Listen', () => {
+    const all = [...classics, ...mix, ...xmas];
+    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
+    expect(new Set(all.map((s) => s.sp)).size).toBe(all.length);
+  });
+  it('Genres nur aus der festen Liste', () => {
+    const ok = new Set(GENRES.map(([g]) => g));
+    for (const [id, g] of Object.entries(genres)) for (const x of g) expect(ok.has(x), id + ' ' + x).toBe(true);
+  });
+});

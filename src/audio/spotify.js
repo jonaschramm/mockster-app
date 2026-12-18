@@ -157,7 +157,7 @@ function loadSdk() {
 export async function createBrowserDevice(onError) {
   const Spotify = await loadSdk();
   const player = new Spotify.Player({
-    name: 'Mockster',
+    name: 'Paulali',
     getOAuthToken: (cb) => getToken().then(cb, () => cb('')),
     volume: 0.85,
   });

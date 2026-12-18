@@ -1,6 +1,6 @@
 // Alle Bildschirme als reine Render-Funktionen: Kontext rein, HTML raus.
 import { html, raw } from './dom.js';
-import { DECADES } from '../game/deck.js';
+import { DECADES, GENRES } from '../game/deck.js';
 import { activePlayer, canChallenge, freeChallengeSlots, ranking, isCorrectSlot } from '../game/engine.js';
 
 export const TEAM_COLORS = ['#1e6b4f', '#2f5d8a', '#7a3b69', '#b3261e', '#2d7a78', '#5b5b9a', '#345365', '#3a3a38', '#8a5a8f', '#4f7fa8'];
@@ -16,12 +16,15 @@ export const avatar = (i, photo, cls = '') =>
     : html`<span class="avatar icon ${cls}" style="--team:${color(i)}" aria-hidden="true">${PERSON}</span>`;
 const CAMERA = raw('<span class="cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>');
 export const swatch = (i) => html`<span class="swatch" style="background:${color(i)}" aria-hidden="true"></span>`;
-export const jokers = (n, max) =>
-  html`<span class="jokers" aria-label="${n} Joker">${Array.from({ length: max }, (_, i) => html`<i class="${i < n ? '' : 'off'}"></i>`)}</span>`;
+// gain: dieser Joker ist gerade dazugekommen (fuer die Animation)
+export const jokers = (n, max, gain = false) =>
+  html`<span class="jokers ${gain ? 'gain' : ''}" aria-label="${n} Joker">${Array.from({ length: max }, (_, i) => html`<i class="${i < n ? (gain && i === n - 1 ? 'new' : '') : 'off'}"></i>`)}</span>`;
+// Gerade erratener Joker dieses Teams?
+export const gained = (g, p) => !!(g.current?.guessJoker && g.current.guessedBy === p.id);
 
 function bar(right = '') {
   return html`<header class="bar">
-    <div class="wordmark"><i></i>Mockster</div>
+    <div class="wordmark"><i></i>Paulali</div>
     <div class="row">${right}</div>
   </header>`;
 }
@@ -42,6 +45,8 @@ export function rulesBody() {
       <li>Joker: Jedes Team startet mit 2, höchstens 5. Alle dürfen raten: Wer Titel und Interpret zuerst richtig nennt, tippt in seiner Reihe auf „Erraten“ und bekommt 1 Joker (einstellbar: nur das Team am Zug). Für 1 Joker kann das Team am Zug einen Song überspringen.</li>
       <li>Gleiches Jahr zählt auf beiden Seiten als richtig.</li>
       <li>Erreicht ein Team das Ziel, wird die Runde zu Ende gespielt. Es gewinnt, wer dann die meisten Karten hat, bei Gleichstand mehr Joker.</li>
+      <li>Spielmodi: Klassisch wie oben. Profi: Die Karte zählt nur, wenn das Team am Zug auch Titel und Interpret nennt. Gemeinsam: Alle spielen zusammen an einer Reihe, nach 3 Fehlern ist Schluss. Blitz: 30 Sekunden pro Karte, danach ist sie weg.</li>
+      <li>Genres: In der Einrichtung lassen sich Genres wählen, dann kommen nur diese Songs in den Stapel. Weihnachtslieder gibt es nur, wenn „Weihnachten“ gewählt ist.</li>
       <li>Tischmodus (iPad): Das Gerät liegt in der Mitte, jedes Team hat seine Reihe an seiner Kante. Das Team am Zug zieht die verdeckte Karte aus der Mitte in seine Reihe, Loslassen legt sie fest. Einspruch tippt man in der eigenen Reihe an. Jede Reihe lässt sich an ihrer Kopfzeile an eine andere Kante ziehen, damit alle ihre Karten vor sich haben.</li>
     </ol>
   </div>`;
@@ -53,7 +58,7 @@ export function home(ctx) {
   return html`${bar(html`<button class="link" data-action="rules">Regeln</button>`)}
   <main class="hero">
     ${grille()}
-    <h1>Mockster</h1>
+    <h1>Paulali</h1>
     <p>Songs hören, Jahre schätzen, Zeitleiste bauen. Für 1 bis 10 Teams, ohne Karten.</p>
     <div class="stack">
       ${saved
@@ -73,6 +78,18 @@ function soundLabel(ctx) {
 }
 
 // ---------- Einrichtung ----------
+// Blitz-Uhr um die Scheibe: laeuft per CSS ab, Neuzeichnen setzt sie an die richtige Stelle.
+export const clock = (b) =>
+  b ? raw(`<svg class="clock" viewBox="0 0 100 100" aria-hidden="true" style="animation-delay:${Math.max(0, b.left - 5000)}ms"><circle cx="50" cy="50" r="47" pathLength="100" style="animation-duration:${b.total}ms;animation-delay:-${b.total - b.left}ms"/></svg>`) : '';
+
+// Spielmodi: Schluessel, Name, Erklaerung
+export const MODES = [
+  ['classic', 'Klassisch', 'Karte richtig einordnen, dann gehört sie euch.'],
+  ['pro', 'Profi', 'Die Karte zählt nur, wenn ihr dazu Titel und Interpret nennt.'],
+  ['coop', 'Gemeinsam', 'Alle zusammen an einer Reihe. Nach 3 Fehlern ist Schluss.'],
+  ['blitz', 'Blitz', '30 Sekunden pro Karte. Wer zu lange braucht, verliert sie.'],
+];
+
 export function setup(ctx) {
   const s = ctx.setup;
   const n = s.teams.length;
@@ -102,7 +119,7 @@ export function setup(ctx) {
             )}</div>`
           : '';
       })()}
-      ${n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
+      ${s.mode === 'coop' ? html`<p class="note">Gemeinsam: alle spielen zusammen an einer Reihe.</p>` : n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
     </section>
 
     ${ctx.wide
@@ -119,11 +136,18 @@ export function setup(ctx) {
    </div>
    <div class="col">
     <section class="block first">
-      <span class="eyebrow">Ziel: Karten pro Team</span>
+      <span class="eyebrow">Spielmodus</span>
+      <div class="seg" role="group" aria-label="Spielmodus">
+        ${MODES.map(([v, l]) => html`<button data-action="mode" data-v="${v}" aria-pressed="${(s.mode || 'classic') === v}">${l}</button>`)}
+      </div>
+      <p class="note">${MODES.find(([v]) => v === (s.mode || 'classic'))[2]}</p>
+    </section>
+
+    <section class="block">
+      <span class="eyebrow">Ziel: Karten ${s.mode === 'coop' ? 'gemeinsam' : 'pro Team'} · etwa ${estimateMinutes(s.mode === 'coop' ? 1 : n, s.target)} Minuten</span>
       <div class="seg" role="group" aria-label="Ziel">
         ${[5, 7, 10, 15].map((v) => html`<button data-action="target" data-v="${v}" aria-pressed="${s.target === v}">${v}</button>`)}
       </div>
-      <p class="note">Etwa ${estimateMinutes(n, s.target)} Minuten.</p>
     </section>
 
     <section class="block">
@@ -133,36 +157,23 @@ export function setup(ctx) {
           ([v, l]) => html`<button data-action="lang" data-v="${v}" aria-pressed="${s.lang === v}">${l}</button>`,
         )}
       </div>
-      <details name="setup" ${s.decades.length !== DECADES.length ? 'open' : ''}>
-        <summary>Jahrzehnte</summary>
-        <div class="chips">
-          ${DECADES.map((d) => html`<button class="chip" data-action="decade" data-v="${d}" aria-pressed="${s.decades.includes(d)}">${String(d).slice(2)}er</button>`)}
-        </div>
-      </details>
+      <div class="chips genres" role="group" aria-label="Genres">
+        <button class="chip" data-action="genre-all" aria-pressed="${!(s.genres || []).length}">Alle</button>
+        ${GENRES.map(([g, l]) => {
+          const c = ctx.genreCount?.[g] || 0;
+          const on = (s.genres || []).includes(g);
+          return html`<button class="chip" data-action="genre" data-v="${g}" aria-pressed="${on}" ${!c && !on ? 'disabled' : ''}>${l} <span class="cnt">${c}</span></button>`;
+        })}
+      </div>
       <p class="note ${ctx.poolSize < n * s.target + 10 ? 'warn' : ''}">${ctx.poolSize} Songs im Stapel${ctx.poolSize < n * s.target + 10 ? '. Das reicht evtl. nicht bis zum Ziel.' : '.'}</p>
+      <div class="more">
+        <button class="link" data-action="sheet" data-v="decades">Jahrzehnte: ${s.decades.length === DECADES.length ? 'alle' : s.decades.map((d) => (d === DECADES[0] ? 'bis 50er' : String(d).slice(2) + 'er')).join(', ')}</button>
+        <button class="link" data-action="sheet" data-v="settings">Regeln anpassen</button>
+      </div>
     </section>
 
     ${ctx.test ? '' : soundSection(ctx)}
 
-    <section class="block">
-      <details name="setup">
-        <summary>Regeln anpassen</summary>
-        <div class="stack">
-          <div class="row"><span class="spacer">Start-Joker</span>
-            <div class="seg" style="width:180px">${[0, 1, 2, 3].map((v) => html`<button data-action="jokers" data-v="${v}" aria-pressed="${s.startJokers === v}">${v}</button>`)}</div>
-          </div>
-          <div class="row"><span class="spacer">Einspruch</span>
-            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="challenges" data-v="${v}" aria-pressed="${s.challenges === v}">${l}</button>`)}</div>
-          </div>
-          <div class="row"><span class="spacer">Joker fürs Raten</span>
-            <div class="seg" style="width:240px">${[[true, 'Alle raten'], [false, 'Team am Zug']].map(([v, l]) => html`<button data-action="guess-all" data-v="${v}" aria-pressed="${(s.guessAll !== false) === v}">${l}</button>`)}</div>
-          </div>
-          <div class="row"><span class="spacer">Runde zu Ende spielen</span>
-            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="finish" data-v="${v}" aria-pressed="${s.finishRound === v}">${l}</button>`)}</div>
-          </div>
-        </div>
-      </details>
-    </section>
     <div class="footer-actions">
       <button class="btn primary block" data-action="start" ${ctx.canStart ? '' : 'disabled'}>Spiel starten</button>
     </div>
@@ -226,7 +237,7 @@ function guessPanel(g, p) {
   const cur = g.current;
   if (cur.guessed !== null && cur.guessed !== undefined) {
     const who = g.players.find((x) => x.id === cur.guessedBy);
-    return html`<p class="note">${who ? (cur.guessJoker ? `${who.name} bekommt einen Joker.` : `${who.name} hat erraten, Joker sind voll.`) : 'Kein Joker.'}
+    return html`<p class="note">${who ? (cur.guessJoker ? `${who.name} bekommt einen Joker.` : `${who.name} hat erraten, Joker sind voll.`) : cur.result?.lost ? 'Die Karte ist weg.' : 'Kein Joker.'}
       <button class="link" data-action="guess-undo">Ändern</button></p>`;
   }
   if (g.settings.guessAll !== false && g.players.length > 1) {
@@ -236,7 +247,7 @@ function guessPanel(g, p) {
     </div>`;
   }
   return html`<div class="panel guess">
-    <p>Hat ${p.name} Titel und Interpret genannt? Die anderen Teams entscheiden.</p>
+    <p>Hat ${p.name} Titel und Interpret genannt?${cur.result?.pending ? ' Sonst ist die Karte weg.' : ''} Die anderen Teams entscheiden.</p>
     <button class="btn" data-action="guess" data-v="no">Nein</button>
     <button class="btn" data-action="guess" data-v="yes">Ja, +1 Joker</button>
   </div>`;
@@ -251,7 +262,7 @@ function scores(ctx) {
       (p, i) => html`<div class="score ${i === game.turn && game.phase !== 'over' ? 'active' : ''}" role="listitem" aria-label="${p.name}: ${p.timeline.length} Karten, ${p.jokers} Joker">
         <div class="name">${avatar(i, photoOf(ctx, game.avatars?.[i]), i === game.turn && game.phase !== 'over' ? 'on' : '')}<span>${p.name}</span></div>
         <div class="row" style="gap:5px"><span class="count num">${p.timeline.length}</span><span class="muted small of">/ ${game.settings.target}</span>
-        <span class="spacer"></span>${jokers(p.jokers, game.settings.maxJokers)}</div>
+        <span class="spacer"></span>${jokers(p.jokers, game.settings.maxJokers, gained(game, p))}</div>
         ${p.lives != null ? html`<div class="muted small">${p.lives} Leben</div>` : ''}
       </div>`,
     )}
@@ -295,6 +306,7 @@ export function game(ctx) {
   if (g.phase === 'listen') {
     body = html`<div class="side">
         <div class="turn-head"><h2>${p.name}</h2><span class="muted small">ist dran</span></div>
+        ${ctx.blitz ? html`<div class="blitz-bar" aria-label="Zeit"><i style="animation-duration:${ctx.blitz.total}ms;animation-delay:-${ctx.blitz.total - ctx.blitz.left}ms"></i></div>` : ''}
         ${dial(ctx)}
         <div class="footer-actions stack">
           <button class="btn primary block" data-action="place" ${ui.slot === null ? 'disabled' : ''}>Einordnen</button>
@@ -383,7 +395,10 @@ function revealView(ctx) {
   const res = cur.result;
   const to = res.cardTo ? g.players.find((x) => x.id === res.cardTo) : null;
   let verdict;
-  if (res.correct) verdict = html`<p class="verdict ok">Richtig. Die Karte bleibt bei ${p.name}.</p>`;
+  if (res.timeout) verdict = html`<p class="verdict bad">Zeit um. Die Karte ist weg.</p>`;
+  else if (res.pending) verdict = html`<p class="verdict">Richtig eingeordnet. Die Karte zählt, wenn ${p.name} Titel und Interpret genannt hat.</p>`;
+  else if (res.lost) verdict = html`<p class="verdict bad">Richtig eingeordnet, aber ohne Titel und Interpret. Die Karte ist weg.</p>`;
+  else if (res.correct) verdict = html`<p class="verdict ok">Richtig. Die Karte bleibt bei ${p.name}.</p>`;
   else if (to) verdict = html`<p class="verdict bad">Falsch. ${to.name} holt die Karte per Einspruch.</p>`;
   else verdict = html`<p class="verdict bad">Falsch. Die Karte ist weg.</p>`;
 
@@ -413,7 +428,7 @@ function revealView(ctx) {
     <div class="reveal">
       ${song.img || ctx.artFor(song.id) ? html`<img src="${song.img || ctx.artFor(song.id)}" alt="" />` : html`<div class="noart"></div>`}
       <div>
-        <div class="big">${song.year}</div>
+        <div class="big" data-count="${song.year}">${song.year}</div>
         <div class="t">${song.title}</div>
         <div class="muted">${song.artist}</div>
       </div>
@@ -453,7 +468,7 @@ export function over(ctx) {
     <div>
       ${ranking(g).map((p, i) => {
         const idx = g.players.indexOf(p);
-        return html`<details class="rank-wrap">
+        return html`<details class="rank-wrap" style="--i:${i}">
           <summary style="list-style:none;padding:0;color:inherit">
             <div class="rank"><span class="pos">${i + 1}</span><span class="row" style="gap:8px">${swatch(idx)}${p.name} ${jokers(p.jokers, g.settings.maxJokers)}</span><span class="count">${p.timeline.length}</span></div>
           </summary>
@@ -473,8 +488,33 @@ export function over(ctx) {
 export function sheet(ctx) {
   if (!ctx.ui.sheet) return '';
   let inner;
+  const s = ctx.setup;
   if (ctx.ui.sheet === 'rules') {
     inner = html`<h2 style="margin-bottom:12px">Regeln</h2>${rulesBody()}`;
+  } else if (ctx.ui.sheet === 'decades') {
+    inner = html`<h2 style="margin-bottom:12px">Jahrzehnte</h2>
+      <div class="chips">
+          ${DECADES.map((d) => html`<button class="chip" data-action="decade" data-v="${d}" aria-pressed="${s.decades.includes(d)}">${d === DECADES[0] ? 'bis 50er' : String(d).slice(2) + 'er'}</button>`)}
+        </div>
+      <p class="note">${ctx.poolSize} Songs im Stapel.</p>
+      <button class="btn primary block" data-action="close-sheet">Fertig</button>`;
+  } else if (ctx.ui.sheet === 'settings') {
+    inner = html`<h2 style="margin-bottom:12px">Regeln anpassen</h2>
+        <div class="stack">
+          <div class="row"><span class="spacer">Start-Joker</span>
+            <div class="seg" style="width:180px">${[0, 1, 2, 3].map((v) => html`<button data-action="jokers" data-v="${v}" aria-pressed="${s.startJokers === v}">${v}</button>`)}</div>
+          </div>
+          <div class="row"><span class="spacer">Einspruch</span>
+            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="challenges" data-v="${v}" aria-pressed="${s.challenges === v}">${l}</button>`)}</div>
+          </div>
+          ${s.mode === 'pro' ? '' : html`<div class="row"><span class="spacer">Joker fürs Raten</span>
+            <div class="seg" style="width:240px">${[[true, 'Alle raten'], [false, 'Team am Zug']].map(([v, l]) => html`<button data-action="guess-all" data-v="${v}" aria-pressed="${(s.guessAll !== false) === v}">${l}</button>`)}</div>
+          </div>`}
+          <div class="row"><span class="spacer">Runde zu Ende spielen</span>
+            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="finish" data-v="${v}" aria-pressed="${s.finishRound === v}">${l}</button>`)}</div>
+          </div>
+        </div>
+      <button class="btn primary block" style="margin-top:16px" data-action="close-sheet">Fertig</button>`;
   } else if (ctx.ui.sheet === 'profiles') {
     const i = ctx.ui.profileFor;
     const team = ctx.setup.teams[i];

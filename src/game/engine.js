@@ -15,6 +15,10 @@ export const DEFAULTS = Object.freeze({
   lives: null, // nur Solo: Fehler bis Spielende
   finishRound: true, // Runde zu Ende spielen, damit alle gleich viele Zuege haben
   guessAll: true, // alle duerfen raten, wer Titel und Interpret zuerst nennt, bekommt den Joker
+  // Spielmodus: classic | pro (Karte zaehlt nur mit Titel und Interpret) | coop (alle an einer Reihe, mit Leben)
+  // | blitz (begrenzte Zeit pro Karte, die Uhr laeuft in der Oberflaeche und ruft timeUp auf)
+  mode: 'classic',
+  seconds: 30, // Blitz: Zeit pro Karte
 });
 
 const clone = (x) => structuredClone(x);
@@ -57,6 +61,7 @@ export function createGame({ names, songs, deck, settings = {} }) {
   if (!names?.length) throw new Error('Mindestens eine Person');
   const cfg = { ...DEFAULTS, ...settings };
   if (names.length === 1) cfg.challenges = false;
+  if (cfg.mode === 'pro') cfg.guessAll = false; // im Profi-Modus nennt das Team am Zug selbst
   if (deck.length < names.length + 1) throw new Error('Zu wenige Songs für diese Runde');
   const state = {
     v: 1,
@@ -159,10 +164,38 @@ export function reveal(prev, songs) {
     if (p.lives != null) p.lives -= 1;
   }
   cur.result = { correct, cardTo: winnerId, year };
+  // Profi: richtig eingeordnet, aber die Karte zaehlt erst, wenn das Team Titel und Interpret genannt hat.
+  if (correct && state.settings.mode === 'pro') cur.result.pending = true;
+  state.phase = 'reveal';
+  state.turns += 1;
+  if (!cur.result.pending) checkEnd(state);
+  return state;
+}
+
+// Blitz: Zeit abgelaufen, bevor die Karte lag. Zaehlt wie falsch eingeordnet.
+export function timeUp(prev, songs) {
+  if (prev.phase !== 'listen') throw new Error('Gerade nicht möglich: timeUp');
+  const state = clone(prev);
+  const cur = state.current;
+  const p = activePlayer(state);
+  state.discard.push(cur.songId);
+  if (p.lives != null) p.lives -= 1;
+  cur.result = { correct: false, cardTo: null, year: yearOf(songs, cur.songId), timeout: true };
   state.phase = 'reveal';
   state.turns += 1;
   checkEnd(state);
   return state;
+}
+
+// Profi: Karte ohne Titel und Interpret wieder aus der Reihe nehmen.
+function dropCard(state) {
+  const cur = state.current;
+  const p = activePlayer(state);
+  p.timeline = p.timeline.filter((id) => id !== cur.songId);
+  state.discard.push(cur.songId);
+  cur.result.pending = false;
+  cur.result.cardTo = null;
+  cur.result.lost = true;
 }
 
 // Nach dem Aufdecken: Titel und Interpret richtig genannt -> +1 Joker.
@@ -173,6 +206,7 @@ export function markGuess(prev, who) {
   if (prev.current?.guessed !== null && prev.current?.guessed !== undefined) return prev;
   const state = clone(prev);
   const cur = state.current;
+  cur.before = clone(prev); // fuer Rueckgaengig
   const id = who === true ? activePlayer(state).id : who || null;
   const p = id ? state.players.find((x) => x.id === id) : null;
   cur.guessed = !!p;
@@ -181,6 +215,11 @@ export function markGuess(prev, who) {
   if (p && p.jokers < state.settings.maxJokers) {
     p.jokers++;
     cur.guessJoker = true;
+  }
+  if (cur.result?.pending) {
+    cur.result.pending = false;
+    if (p && p.id === activePlayer(state).id) checkEnd(state);
+    else dropCard(state);
   }
   // Spiel gerade beendet: der neue Joker zaehlt fuer den Gleichstand mit.
   if (state.phase === 'over' && state.winner?.reason === 'target' && state.players.length > 1) endByRanking(state, 'target');
@@ -191,6 +230,7 @@ export function markGuess(prev, who) {
 export function unmarkGuess(prev) {
   const cur0 = prev.current;
   if (!cur0 || cur0.guessed === null || cur0.guessed === undefined) return prev;
+  if (cur0.before) return clone(cur0.before);
   const state = clone(prev);
   const cur = state.current;
   if (cur.guessJoker) {
@@ -219,6 +259,7 @@ export function skip(prev) {
 export function next(prev) {
   if (prev.phase !== 'reveal') throw new Error('Gerade nicht möglich: next');
   const state = clone(prev);
+  if (state.current?.result?.pending) dropCard(state); // Profi: nichts genannt
   state.turn = (state.turn + 1) % state.players.length;
   if (state.turn === 0) {
     if (state.finalRound) {

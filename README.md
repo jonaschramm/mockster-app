@@ -1,6 +1,6 @@
-# Mockster
+# Paulali
 
-Musik-Zeitleisten-Partyspiel für 1 bis 10 Teams. Ohne Karten: Die App zieht die Songs, spielt sie ab und führt die Zeitleisten.
+(Projektname intern: Mockster.) Musik-Zeitleisten-Partyspiel für 1 bis 10 Teams. Ohne Karten: Die App zieht die Songs, spielt sie ab und führt die Zeitleisten.
 
 **Spielen:** https://jonaschramm.github.io/mockster-app/
 Auf dem Handy über „Teilen → Zum Home-Bildschirm“ als App installieren.
@@ -19,6 +19,15 @@ Auf dem Handy über „Teilen → Zum Home-Bildschirm“ als App installieren.
 Solo: kein Einspruch, nach 3 Fehlern ist Schluss.
 
 Ein Gerät reicht: Es liegt in der Mitte oder wird weitergegeben. Der Spielstand wird gespeichert und lässt sich nach dem Neuladen fortsetzen.
+
+## Spielmodi, Genres, Profile
+
+- **Spielmodi:** Klassisch; Profi (Karte zählt nur mit Titel und Interpret); Gemeinsam (alle an einer Reihe, 3 Leben); Blitz (30 Sekunden pro Karte, die Uhr läuft um die Scheibe).
+- **Genres:** In der Einrichtung frei wählbar (Pop, Rock, Hip-Hop, Dance, R&B, Indie, Schlager, NDW, Disco, Metal, Country, Latin, Film, Weihnachten). Ohne Auswahl alle außer Weihnachten. Genres je Song in `data/genres.json`, Weihnachtslieder in `data/xmas.json` (`scripts/build-xmas.mjs`).
+- **Raten:** Alle dürfen raten; wer Titel und Interpret zuerst nennt, tippt in seiner Reihe auf „Erraten“ und bekommt 1 Joker.
+- **Profile:** Name und Foto, auf dem Gerät gespeichert, löschbar. Das Foto steht in der Kopfzeile der Reihe und leuchtet beim Team am Zug.
+- **Sitzordnung:** Im Tischmodus jede Reihe an ihrer Kopfzeile an eine andere Kante ziehen, auch übers Eck.
+- **Animationen:** Austeilen, Ablegen, Umdrehen mit hochzählender Jahreszahl, Ring bei richtig, Schütteln bei falsch, Joker +1. Bei „Bewegung reduzieren“ aus.
 
 ## Ton
 

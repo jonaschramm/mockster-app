@@ -2,7 +2,7 @@
 import { html, raw } from './dom.js';
 import { activePlayer, canChallenge, freeChallengeSlots, isCorrectSlot } from '../game/engine.js';
 import { tableLayout, rowLayout, gapCenters } from './table.js';
-import { color, jokers, avatar, photoOf } from './views.js';
+import { color, jokers, gained, avatar, photoOf, clock } from './views.js';
 
 export const HEAD = 40; // Kopfzeile einer Reihe (Name, Punkte, Einspruch)
 export const PAD = 10;
@@ -18,15 +18,16 @@ export function cardSize(z, count = 0) {
 
 // Aufgedeckte Karte wie eine Spielkarte: Cover, Jahr gross, Titel, Interpret.
 function front(song, art, { cls = '', left = null, k = '' } = {}) {
-  return html`<div class="tcard ${cls}" style="${left === null ? '' : `left:${left}px`}" data-k="${k}">
-    ${art ? html`<img class="cv" src="${art}" alt="" loading="lazy" draggable="false" />` : html`<span class="cv none"></span>`}<span class="y">${song.year}</span><span class="t">${song.title}</span><span class="r">${song.artist}</span>
+  const fresh = /\b(new|ghost)\b/.test(cls);
+  return html`<div class="tcard ${cls}" style="${left === null ? '' : `left:${left}px`}" data-k="${k}" data-id="${song.id}">
+    ${art ? html`<img class="cv" src="${art}" alt="" loading="lazy" draggable="false" />` : html`<span class="cv none"></span>`}<span class="y" ${fresh ? raw(`data-count="${song.year}"`) : ''}>${song.year}</span><span class="t">${song.title}</span><span class="r">${song.artist}</span>
   </div>`;
 }
 
 // Verdeckte Karte: keine Jahreszahl, kein Titel. In der Mitte: antippen = Musik, ziehen = einordnen.
 function back({ cls = '', left = null, k = '', drag = false, deg = 0, state = '' } = {}) {
   const attrs = drag ? raw(`data-drag="mystery" data-action="play" role="button" aria-label="${state === 'playing' ? 'Pause' : 'Abspielen'}. Zum Einordnen in die eigene Reihe ziehen."`) : '';
-  return html`<div class="tcard back ${cls} ${state}" style="${left === null ? '' : `left:${left}px;`}--deg:${deg}deg" data-k="${k}" data-deg="${deg}" ${attrs}><i></i></div>`;
+  return html`<div class="tcard back ${cls} ${state}" style="${left === null ? '' : `left:${left}px;`}--deg:${deg}deg" data-k="${k}" data-deg="${deg}" ${cls === 'placed' ? raw('data-id="placed"') : ''} ${attrs}><i></i></div>`;
 }
 
 // Joker fuers Raten in der Kopfzeile: alle tippen selbst auf „Erraten“ (wer zuerst war), sonst nur das Team am Zug.
@@ -35,13 +36,13 @@ function guessAct(g, p, isTurn) {
   const full = p.jokers >= g.settings.maxJokers;
   if (cur.guessed !== null && cur.guessed !== undefined) {
     if (cur.guessedBy === p.id) return html`<span class="small strong">${cur.guessJoker ? '+1 Joker' : 'Erraten, Joker voll'}</span><button class="chip" data-action="guess-undo">Rückgängig</button>`;
-    return isTurn && !cur.guessedBy ? html`<span class="small muted">Kein Joker</span><button class="chip" data-action="guess-undo">Rückgängig</button>` : '';
+    return isTurn && !cur.guessedBy ? html`<span class="small muted">${cur.result?.lost ? 'Karte weg' : 'Kein Joker'}</span><button class="chip" data-action="guess-undo">Rückgängig</button>` : '';
   }
   if (g.settings.guessAll !== false && g.players.length > 1) {
     return html`<span class="lbl small">Titel und Interpret zuerst genannt?</span><button class="chip" data-action="guess" data-p="${p.id}">Erraten${full ? '' : ', +1'}</button>`;
   }
   if (!isTurn) return '';
-  return html`<span class="lbl small">Titel und Interpret genannt?</span><button class="chip" data-action="guess" data-v="no">Nein</button><button class="chip" data-action="guess" data-v="yes">Ja${full ? '' : ', +1'}</button>`;
+  return html`<span class="lbl small">${cur.result?.pending ? 'Titel und Interpret genannt? Sonst ist die Karte weg.' : 'Titel und Interpret genannt?'}</span><button class="chip" data-action="guess" data-v="no">Nein</button><button class="chip" data-action="guess" data-v="yes">Ja${full ? '' : ', +1'}</button>`;
 }
 
 function zoneView(ctx, z, i) {
@@ -56,7 +57,7 @@ function zoneView(ctx, z, i) {
   const revealed = g.phase === 'reveal' || (g.phase === 'over' && cur?.result);
 
   // Karten der Reihe
-  let items = tl.map((id) => ({ song: S[id], cls: revealed && id === cur?.songId ? 'new' : '' }));
+  let items = tl.map((id) => ({ song: S[id], cls: revealed && id === cur?.songId ? (cur.result?.pending ? 'new pending' : 'new') : '' }));
   if (isTurn && g.phase === 'placed') items.splice(cur.slot, 0, { back: true, cls: 'placed' });
   if (isTurn && revealed && !cur.result.correct) {
     const song = S[cur.songId];
@@ -110,7 +111,7 @@ function zoneView(ctx, z, i) {
   const lives = p.lives != null ? html`<span class="small muted">${p.lives} Leben</span>` : '';
   return html`<section class="zone ${isTurn ? 'turn' : ''}" data-zone="${i}" data-target="${target}"
       style="left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px;--a:${z.deg}deg;--team:${color(i)};--cw:${cw}px;--ch:${ch}px;--hit:${Math.min(44, lefts.length > 1 ? lefts[1] - lefts[0] : cw)}px">
-    <div class="zone-head">${avatar(i, photoOf(ctx, g.avatars?.[i]), isTurn && g.phase !== 'over' ? 'on' : '')}<b>${p.name}</b><span class="num muted">${tl.length}/${g.settings.target}</span>${jokers(p.jokers, g.settings.maxJokers)}${lives}<span class="spacer"></span>${act}</div>
+    <div class="zone-head">${avatar(i, photoOf(ctx, g.avatars?.[i]), isTurn && g.phase !== 'over' ? 'on' : '')}<b>${p.name}</b><span class="num muted">${tl.length}/${g.settings.target}</span>${jokers(p.jokers, g.settings.maxJokers, gained(g, p))}${lives}<span class="spacer"></span>${act}</div>
     <div class="row ${dense ? 'dense' : ''} ${stacked ? 'stacked' : ''}">${cards}${extra}</div>
   </section>`;
 }
@@ -134,8 +135,8 @@ function centerView(ctx, L) {
 
   if (g.phase === 'listen') {
     const state = st.loading ? 'loading' : st.playing ? 'playing' : 'paused';
-    main = back({ cls: 'mystery', drag: true, deg: L.zones[g.turn].deg, state });
-    line1 = `${p.name} ist dran${g.finalRound ? ' · letzte Runde' : ''}`;
+    main = html`${back({ cls: 'mystery', drag: true, deg: L.zones[g.turn].deg, state })}${clock(ctx.blitz)}`;
+    line1 = `${p.name} ist dran${g.finalRound ? ' · letzte Runde' : ''}${ctx.blitz ? ` · ${Math.round(ctx.blitz.total / 1000)} Sekunden` : ''}`;
     line2 = st.error ? 'Ton fehlt · erneut antippen' : st.loading ? 'Song lädt …' : st.playing ? 'In eigene Reihe ziehen' : 'Karte antippen: abspielen';
     if (st.playing) cls = 'playing';
   } else if (g.phase === 'placed') {
@@ -151,10 +152,20 @@ function centerView(ctx, L) {
     const art = song.img || ctx.artFor(song.id);
     const isOver = g.phase === 'over';
     main = html`<button class="disc-btn art" data-action="${isOver ? 'results' : 'next'}" aria-label="${isOver ? 'Ergebnis' : 'Weiter'}">${art ? html`<img src="${art}" alt="" />` : ''}<span class="track" style="--deg:${L.zones[g.turn].deg}deg"><strong>${song.title}</strong><span>${song.artist}</span></span></button>`;
-    line1 = res.correct ? `Richtig · ${song.year}` : to ? `${song.year} · ${to.name} holt die Karte` : `Falsch · ${song.year}`;
+    line1 = res.timeout
+      ? `Zeit um · ${song.year}`
+      : res.pending
+        ? `Richtig · ${song.year} · Titel und Interpret?`
+        : res.lost
+          ? `${song.year} · ohne Titel und Interpret weg`
+          : res.correct
+            ? `Richtig · ${song.year}`
+            : to
+              ? `${song.year} · ${to.name} holt die Karte`
+              : `Falsch · ${song.year}`;
     line2 = isOver ? 'Ergebnis anzeigen' : `Weiter zu ${g.players[(g.turn + 1) % g.players.length].name}`;
     if (cur.guessed == null && L.zones[g.turn].w <= 562) line2 = 'Titel und Interpret? · ' + (isOver ? 'Ergebnis' : 'Weiter');
-    cls = res.correct ? 'ok' : 'bad';
+    cls = res.pending ? '' : res.correct && !res.lost ? 'ok' : 'bad';
   }
   const labels = sides.map((d) => html`<div class="c-label" style="--s:${d}deg"><b>${line1}</b><span>${line2}</span></div>`);
   return html`<div class="center ${cls}" style="left:${L.center.x}px;top:${L.center.y}px;--c:${C}px;--cw:${Math.round(ch * 0.68)}px;--ch:${ch}px">
@@ -169,8 +180,7 @@ const eye = raw('<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 24c5-9 
 export function tableGame(ctx) {
   const L = tableLayout(ctx.game.players.length, ctx.screen.w, ctx.screen.h, { seats: ctx.game.seats });
   if (!L) return null;
-  const answered = ctx.game.current?.guessed != null;
-  return html`<div class="stage ${answered ? 'answered' : ''}">${ctx.game.players.map((_, i) => zoneView(ctx, L.zones[i], i))}${centerView(ctx, L)}</div>`;
+  return html`<div class="stage">${ctx.game.players.map((_, i) => zoneView(ctx, L.zones[i], i))}${centerView(ctx, L)}</div>`;
 }
 
 // Sitzplan fuer die Einrichtung: wer an welcher Kante sitzt.

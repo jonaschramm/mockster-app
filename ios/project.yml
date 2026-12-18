@@ -21,7 +21,7 @@ targets:
     info:
       path: Mockster/Info.plist
       properties:
-        CFBundleDisplayName: Mockster
+        CFBundleDisplayName: Paulali
         CFBundleDevelopmentRegion: de
         MocksterURL: $(MOCKSTER_URL)
         UILaunchScreen:

@@ -42,7 +42,8 @@ export async function api(pathAndQuery, opts = {}) {
     });
     if (r.status === 429) {
       const wait = Number(r.headers.get('retry-after') || 2) * 1000;
-      await sleep(Math.min(wait, 60_000));
+      if (wait > 60_000) throw new Error(`Spotify 429: erst in ${Math.ceil(wait / 60_000)} Minuten erneut versuchen`);
+      await sleep(wait);
       continue;
     }
     if (r.status === 204) return null;

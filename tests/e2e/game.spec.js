@@ -219,7 +219,7 @@ test('Song bleibt bis zum Aufdecken verdeckt', async ({ page }) => {
   }
 });
 
-for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F']) {
+for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F', 'A,B,C,D,E,F,G,H,I,J']) {
   test(`Tischmodus ${teams.split(',').length} Teams: Karte ziehen, loslassen, Einspruch, Aufdecken`, async ({ page }, info) => {
     test.skip(info.project.name !== 'ipad', 'nur iPad');
     const errors = watchErrors(page);
@@ -230,13 +230,15 @@ for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F']) {
     const n = teams.split(',').length;
     await expect(page.locator('.zone')).toHaveCount(n);
 
-    // Mitte zeigt zum Team am Zug, die verdeckte Karte hat keine Schrift
+    // Jede belegte Seite hat eine Beschriftung, nur die Karte dreht sich.
     await expect(page.locator('[data-drag="mystery"]')).toHaveText('');
     for (let turn = 0; turn < n + 1; turn++) {
       const s = await state(page);
       const g = s.game;
       const zoneDeg = await page.locator(`.zone[data-zone="${g.turn}"]`).evaluate((el) => el.style.getPropertyValue('--a'));
-      expect(await page.locator('.center').evaluate((el) => el.style.getPropertyValue('--a'))).toBe(zoneDeg);
+      expect(await page.locator('.mystery').evaluate((el) => el.style.getPropertyValue('--deg'))).toBe(zoneDeg);
+      const angles = (selector, prop) => page.locator(selector).evaluateAll((els, key) => els.map(el => el.style.getPropertyValue(key)), prop);
+      expect(await angles('.c-label', '--s')).toEqual([...new Set(await angles('.zone', '--a'))]);
       await expectHidden(page);
 
       // Ziehen und loslassen: richtig in jedem zweiten Zug, sonst ganz vorne oder hinten
@@ -249,12 +251,18 @@ for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F']) {
       expect(after.current.slot).toBe(slot);
 
       if (after.phase === 'placed') {
-        // ein anderes Team legt Einspruch ein: Mitte dreht sich zu ihm, Luecke antippen
+        // ein anderes Team legt Einspruch ein: Karte bleibt bis zur Entscheidung verdeckt
+        await expectHidden(page);
         await page.locator('[data-action="challenge"]').first().click();
+        await expect(page.locator('[data-action="reveal"]')).toBeDisabled();
         await page.locator('[data-action="cslot"]').first().click();
+        await expectHidden(page);
         await page.locator('[data-action="reveal"]').click();
       }
-      await expect(page.locator('.tcard.big .y')).toHaveText(String(s.songs[g.current.songId].year));
+      const song = s.songs[g.current.songId];
+      await expect(page.locator('.zone.turn :is(.new,.ghost) .y')).toHaveText(String(song.year));
+      await expect(page.locator('.track strong')).toHaveText(song.title);
+      await expect(page.locator('.track span')).toHaveText(song.artist);
       await page.locator('[data-action="guess"][data-v="yes"]').click();
       await page.locator('[data-action="next"], [data-action="results"]').click();
       if (await page.locator('[data-action="again"]').count()) break;
@@ -296,3 +304,37 @@ test('Vorschau spielt wirklich Ton (Netz, nicht in CI)', async ({ page }, info) 
   await page.locator('[data-action="play"]').click();
   await expect.poll(async () => (await page.evaluate(() => window.mocksterDebug())).paused).toBe(true);
 });
+
+test('Tischmodus: Antippen schaltet Ton, Ziehen setzt, Zurücknehmen bleibt sofort bedienbar', async ({ page }, info) => {
+  test.skip(info.project.name !== 'ipad', 'nur iPad');
+  await page.goto('./?test&seed=11&teams=A,B,C');
+  await page.locator('[data-action="new"]').tap();
+  await page.locator('[data-action="start"]').tap();
+  for (const playing of [true, false]) {
+    await page.locator('.mystery').tap();
+    expect((await state(page)).audio.playing).toBe(playing);
+  }
+  await dragTo(page, 0);
+  await page.locator('[data-action="unplace"]').tap();
+  expect((await state(page)).game.phase).toBe('listen');
+});
+
+for (const [width, height] of [[1024, 768], [1180, 820], [1376, 1032]]) {
+  test(`Einrichtung ohne Scrollen bei ${width} × ${height}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'ipad', 'nur iPad');
+    await page.setViewportSize({ width, height });
+    await page.goto('./');
+    await page.locator('[data-action="new"]').click();
+    for (let n = 2; n <= 10; n++) {
+      if (n > 2) await page.locator('[data-action="team-add"]').click();
+      const overflow = () => page.locator('#app, .setup-cols > .col').evaluateAll(els =>
+        els.some(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1));
+      expect(await overflow()).toBe(false);
+      for (const summary of await page.locator('summary').all()) {
+        await summary.click();
+        expect(await overflow()).toBe(false);
+        await summary.click();
+      }
+    }
+  });
+}

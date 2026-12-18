@@ -34,7 +34,7 @@ Spotify-Login per PKCE (kein Secret im Code), App „Music Guess“ im Spotify-D
 
 Im **Tischmodus** liegt das iPad flach in der Mitte. Jedes Team hat seine Kartenreihe an seiner Kante, zu ihm ausgerichtet: 2 Teams gegenüber, 3 als Dreieck, 4 an allen Kanten, ab 5 reihum an den Kanten (Team 1 unten, dann im Uhrzeigersinn; der Sitzplan steht in der Einrichtung).
 
-In der Mitte liegt der aktuelle Song als verdeckte Karte, ohne Jahr und Titel. Das Team am Zug hört, nimmt die Karte mit dem Finger und zieht sie in seine Reihe; die Lücke öffnet sich unter dem Finger, Loslassen legt fest. Andere Teams tippen in ihrer Reihe auf „Einspruch“ und dann auf eine Lücke. Die Mitte dreht sich immer zum Team, das gerade handelt. Passen die Karten nicht nebeneinander, überlappen sie, die Jahreszahl steht dann senkrecht am Rand.
+In der Mitte liegt der aktuelle Song als verdeckte Karte, ohne Jahr und Titel. Das Team am Zug hört, nimmt die Karte mit dem Finger und zieht sie in seine Reihe; die Lücke öffnet sich unter dem Finger, Loslassen legt fest. Andere Teams tippen in ihrer Reihe auf „Einspruch“ und dann auf eine Lücke. Ein Tipp auf die verdeckte Karte startet oder pausiert den Song. Die Hinweise in der Mitte sind zu jeder belegten Seite ausgerichtet. Das Auge deckt auf, das Cover startet den nächsten Zug. Bei langen Reihen bleiben die Jahre als schmale senkrechte Streifen sichtbar.
 
 `ios/` enthält eine kleine iPad-App (SwiftUI + WKWebView), die die Website im Vollbild zeigt: nur quer, Bildschirm bleibt an, Ton auch im Stumm-Modus, Tischmodus standardmäßig an.
 
@@ -66,6 +66,17 @@ node scripts/pick-spotify.mjs "<Interpret>" "<Titel>" "<Suche>" "<Trackname>"
 node scripts/confirm-review.mjs "<Begründung>"                # Prüfliste nach Sichtung bestätigen
 node scripts/check-playable.mjs
 ```
+
+### Ergänzungen (data/mix.json)
+
+Zusätzlich zu den Klassikern: Lieblingssongs aus Spotify und bekannte Titel von Künstlern, die dort oft vorkommen. Rohdaten bleiben lokal in `.cache/` (nicht im Repo).
+
+1. `node scripts/fetch-favorites.mjs` liest gespeicherte Songs und Top-Titel (Spotify-Login mit `scripts/spotify-auth.mjs`).
+2. `node scripts/build-favorites.mjs collect`, dann `mb` (MusicBrainz), `itunes` (Vorschau) und `decide`.
+3. `node scripts/gemini-years.mjs` prüft offene Jahre blind mit Gemini (nur Künstler und Titel).
+4. `node scripts/build-mix.mjs` schreibt `data/mix.json`. Ein Jahr wird nur übernommen, wenn Spotify-Datum und Gemini übereinstimmen und MusicBrainz nicht widerspricht, oder bei Songs ab 2018 ohne Sampler, wenn keine Quelle widerspricht.
+
+Songs ohne bestätigte iTunes-Vorschau laufen nur mit Spotify; im Vorschau-Modus fallen sie aus dem Stapel.
 
 ## Entwicklung
 

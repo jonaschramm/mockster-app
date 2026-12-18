@@ -1,5 +1,6 @@
 import './styles.css';
-import SONGS from '../data/songs.json';
+import classics from '../data/songs.json';
+import mix from '../data/mix.json';
 import * as E from './game/engine.js';
 import { buildDeck, filterSongs, DECADES } from './game/deck.js';
 import { createRng } from './game/rng.js';
@@ -13,6 +14,10 @@ import { toString } from './ui/dom.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+// Ergaenzungen: Lieblingssongs und Titel haeufiger Kuenstler (Jahre doppelt geprueft, siehe scripts/build-mix.mjs).
+// Reproduzierbare Tests nutzen nur die Basisliste.
+const extras = TEST ? [] : mix;
+const SONGS = [...classics, ...extras];
 // Grosser Bildschirm (iPad, Laptop): Zeitleiste quer, Tischmodus moeglich.
 const WIDE = matchMedia('(min-width: 900px)').matches;
 // Die iPad-App setzt window.mocksterNative, bevor die Seite laedt.
@@ -54,7 +59,9 @@ const ctx = {
 
 // ---------- Hilfen ----------
 function pool() {
-  return filterSongs(SONGS, { decades: ctx.setup.decades, lang: ctx.setup.lang });
+  // Vorschau braucht eine bestaetigte iTunes-Vorschau; mit Spotify sind alle Songs spielbar.
+  const list = ctx.setup.sound === 'preview' ? SONGS.filter((s) => s.it) : SONGS;
+  return filterSongs(list, { decades: ctx.setup.decades, lang: ctx.setup.lang });
 }
 function saveSetup() {
   store.write('setup', ctx.setup);
@@ -109,6 +116,10 @@ function render() {
   ctx.poolSize = pool().length;
   ctx.canStart = s.teams.length >= 1 && ctx.poolSize >= s.teams.length + 1 && (TEST || s.sound === 'preview' || (ctx.spotify.loggedIn && s.deviceId && ctx.spotify.premium !== false));
   ctx.saved = ctx.view === 'home' ? store.read('game') : null;
+  if (ctx.saved) {
+    const ids = [...ctx.saved.deck, ...ctx.saved.players.flatMap(p => p.timeline), ctx.saved.current?.songId];
+    if (ids.some(id => id && !songMap[id])) ctx.saved = null;
+  }
   let view;
   let table = false;
   if (ctx.view === 'setup') {
@@ -147,6 +158,7 @@ async function ensureAudio() {
     if (ctx.view === 'game') render();
   });
   ctx.audio = audio;
+  ctx.audioStatus = audio.status;
   return audio;
 }
 
@@ -401,6 +413,8 @@ const actions = {
     resetUi();
     prepareCurrent();
     window.scrollTo(0, 0);
+    // Tischmodus: der Tipp auf die Mitte startet gleich den naechsten Song.
+    if (ctx.game.table && ctx.game.phase === 'listen') actions.play();
   },
   results() {
     ctx.audio?.stop();
@@ -433,7 +447,7 @@ function autoTarget() {
 // ---------- Ereignisse ----------
 root.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-action]');
-  if (!el || el.disabled) return;
+  if (!el || el.disabled || ctx.dragging) return;
   // Klick in das Blatt selbst schliesst es nicht.
   if (el.dataset.action === 'close-sheet' && ev.target.closest('[data-stop]') && !ev.target.closest('button')) return;
   const fn = actions[el.dataset.action];
@@ -487,6 +501,9 @@ if (TEST) document.body.classList.add('no-anim');
 enableDrag(root, {
   start() {
     ctx.dragging = true;
+  },
+  release() {
+    ctx.dragging = false;
   },
   drop(slot) {
     ctx.dragging = false;

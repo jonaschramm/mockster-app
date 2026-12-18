@@ -66,6 +66,11 @@ struct WebView: UIViewRepresentable {
         config.userContentController.addUserScript(
             WKUserScript(source: "window.mocksterNative = 'ipad';", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
+        // Nichts soll scrollen, federn oder zoomen: die Seite ist fest, nur Inhalte darin bewegen sich.
+        web.scrollView.isScrollEnabled = false
+        web.scrollView.bounces = false
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .clear
@@ -106,13 +111,20 @@ struct WebView: UIViewRepresentable {
             let script = """
             const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             const tap = (sel) => document.querySelector(sel)?.click();
-            tap('[data-action="new"]'); await wait(500);
-            tap('[data-action="start"]'); await wait(800);
+            // Eigene Einstellungen merken und am Ende wiederherstellen.
+            const saved = localStorage.getItem('mockster.setup');
+            const savedGame = localStorage.getItem('mockster.game');
+            tap('[data-action="home"]'); await wait(300);
+            tap('[data-action="new"]'); await wait(600);
+            const before = { sound: JSON.parse(saved || '{}').sound || 'preview', startDisabled: !!document.querySelector('[data-action="start"]')?.disabled };
+            tap('[data-action="sound"][data-v="preview"]'); await wait(300);
+            tap('[data-action="start"]'); await wait(1000);
             tap('[data-action="play"]'); await wait(6000);
             const d = window.mocksterDebug ? window.mocksterDebug() : null;
             tap('[data-action="play"]'); await wait(300);
-            localStorage.removeItem('mockster.game');
-            return JSON.stringify(d);
+            if (saved === null) localStorage.removeItem('mockster.setup'); else localStorage.setItem('mockster.setup', saved);
+            if (savedGame === null) localStorage.removeItem('mockster.game'); else localStorage.setItem('mockster.game', savedGame);
+            return JSON.stringify({ ...d, before });
             """
             webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
                 switch result {

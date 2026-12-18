@@ -3,7 +3,7 @@ import { html, raw } from './dom.js';
 import { DECADES } from '../game/deck.js';
 import { activePlayer, canChallenge, freeChallengeSlots, ranking, isCorrectSlot } from '../game/engine.js';
 
-export const TEAM_COLORS = ['#1e6b4f', '#2f5d8a', '#7a3b69', '#b3261e', '#2d7a78', '#5b5b9a', '#6b6a3a', '#3a3a38', '#8a5a8f', '#4f7fa8'];
+export const TEAM_COLORS = ['#1e6b4f', '#2f5d8a', '#7a3b69', '#b3261e', '#2d7a78', '#5b5b9a', '#345365', '#3a3a38', '#8a5a8f', '#4f7fa8'];
 const MAX_TEAMS = 10;
 
 export const color = (i) => TEAM_COLORS[i % TEAM_COLORS.length];
@@ -69,10 +69,11 @@ export function setup(ctx) {
   const s = ctx.setup;
   const n = s.teams.length;
   return html`${bar(html`<button class="link" data-action="home">Zurück</button>`)}
-  <main class="stack" style="gap:0">
+  <main class="setup-cols">
+   <div class="col">
     <section class="block" style="border-top:0;padding-top:0">
       <span class="eyebrow">Teams (${n})</span>
-      <div class="stack">
+      <div class="stack team-list ${n > 5 ? 'two' : ''}">
         ${s.teams.map(
           (t, i) => html`<div class="team-row">
             ${swatch(i)}
@@ -82,9 +83,9 @@ export function setup(ctx) {
             </button>
           </div>`,
         )}
-        <button class="btn" data-action="team-add" ${n >= MAX_TEAMS ? 'disabled' : ''}>Team hinzufügen</button>
-        ${n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
       </div>
+      <button class="btn block add-team" data-action="team-add" ${n >= MAX_TEAMS ? 'disabled' : ''}>Team hinzufügen</button>
+      ${n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
     </section>
 
     ${ctx.wide
@@ -93,12 +94,13 @@ export function setup(ctx) {
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>
           </div>
           ${s.table
-            ? html`<p class="note">Das Gerät liegt flach in der Mitte. Jedes Team hat seine Kartenreihe an seiner Kante. Team 1 sitzt unten, die anderen folgen im Uhrzeigersinn:</p>${ctx.seatMap}`
+            ? html`<p class="note">Team 1 unten, dann im Uhrzeigersinn.</p>${ctx.seatMap}`
             : html`<p class="note">Für ein Gerät, das flach in der Mitte des Tisches liegt.</p>`}
         </section>`
       : ''}
-
-    <section class="block">
+   </div>
+   <div class="col">
+    <section class="block first">
       <span class="eyebrow">Ziel: Karten pro Team</span>
       <div class="seg" role="group" aria-label="Ziel">
         ${[5, 7, 10, 15].map((v) => html`<button data-action="target" data-v="${v}" aria-pressed="${s.target === v}">${v}</button>`)}
@@ -113,7 +115,7 @@ export function setup(ctx) {
           ([v, l]) => html`<button data-action="lang" data-v="${v}" aria-pressed="${s.lang === v}">${l}</button>`,
         )}
       </div>
-      <details ${s.decades.length !== DECADES.length ? 'open' : ''}>
+      <details name="setup" ${s.decades.length !== DECADES.length ? 'open' : ''}>
         <summary>Jahrzehnte</summary>
         <div class="chips">
           ${DECADES.map((d) => html`<button class="chip" data-action="decade" data-v="${d}" aria-pressed="${s.decades.includes(d)}">${String(d).slice(2)}er</button>`)}
@@ -125,7 +127,7 @@ export function setup(ctx) {
     ${ctx.test ? '' : soundSection(ctx)}
 
     <section class="block">
-      <details>
+      <details name="setup">
         <summary>Regeln anpassen</summary>
         <div class="stack">
           <div class="row"><span class="spacer">Start-Joker</span>
@@ -140,10 +142,11 @@ export function setup(ctx) {
         </div>
       </details>
     </section>
-  </main>
-  <div class="footer-actions">
-    <button class="btn primary block" data-action="start" ${ctx.canStart ? '' : 'disabled'}>Spiel starten</button>
-  </div>`;
+    <div class="footer-actions">
+      <button class="btn primary block" data-action="start" ${ctx.canStart ? '' : 'disabled'}>Spiel starten</button>
+    </div>
+   </div>
+  </main>`;
 }
 
 function estimateMinutes(teams, target) {
@@ -157,7 +160,7 @@ function soundSection(ctx) {
   const spt = ctx.spotify;
   return html`<section class="block">
     <span class="eyebrow">Ton</span>
-    <div class="stack">
+    <div class="stack sounds">
       <button class="option" data-action="sound" data-v="preview" aria-pressed="${s.sound === 'preview'}">
         <span class="dot"></span><span><b>Vorschau</b><span class="muted small">30 Sekunden pro Song, ohne Konto. Läuft überall.</span></span>
       </button>
@@ -186,12 +189,8 @@ function spotifyBox(ctx, spt) {
       <button class="link" data-action="sp-logout">Abmelden</button>
     </div>
     ${spt.premium === false ? html`<p class="warn">Ganze Songs brauchen Premium. Nimm Vorschau.</p>` : ''}
-    <div class="stack">
-      ${opts.map(
-        (o) => html`<button class="option" data-action="device" data-v="${o.id}" aria-pressed="${s.deviceId === o.id}">
-          <span class="dot"></span><span><b>${o.name}</b><span class="muted small">${o.type}</span></span>
-        </button>`,
-      )}
+    <div class="chips" role="group" aria-label="Abspielgerät">
+      ${opts.map((o) => html`<button class="chip" data-action="device" data-v="${o.id}" aria-pressed="${s.deviceId === o.id}" title="${o.type}">${o.name}</button>`)}
     </div>
     <div class="row" style="margin-top:10px">
       <span class="spacer note" style="margin:0">${spt.sdk ? 'Oder Spotify auf Handy oder Box öffnen.' : 'Spotify-App auf diesem oder einem anderen Gerät öffnen, dann aktualisieren.'} Handy-Apps zeigen den Titel an: Bildschirm umdrehen.</span>

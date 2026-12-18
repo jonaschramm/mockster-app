@@ -107,7 +107,7 @@ export function unplace(prev) {
 }
 
 export function canChallenge(state, playerId) {
-  if (state.phase !== 'placed' || !state.settings.challenges) return false;
+  if (state.phase !== 'placed' || !state.settings.challenges || !freeChallengeSlots(state).length) return false;
   const p = state.players.find((x) => x.id === playerId);
   if (!p || p.id === activePlayer(state).id || p.jokers < 1) return false;
   return !state.current.challenges.some((c) => c.playerId === playerId);

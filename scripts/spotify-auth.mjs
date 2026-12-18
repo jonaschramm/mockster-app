@@ -9,7 +9,7 @@ import { CLIENT_ID } from './spotify-config.mjs';
 
 const PORT = 8888;
 const REDIRECT_URI = `http://127.0.0.1:${PORT}/`;
-const SCOPES = 'user-read-private user-read-playback-state user-modify-playback-state streaming';
+const SCOPES = 'user-read-private user-read-playback-state user-modify-playback-state streaming user-library-read user-top-read playlist-read-private';
 const OUT = path.resolve('.secrets/spotify.json');
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

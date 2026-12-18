@@ -256,3 +256,11 @@ describe('Finale', () => {
     expect(s.winner.ids).toEqual(['p1']);
   });
 });
+
+it('kein weiterer Einspruch, wenn alle Lücken belegt sind', () => {
+  const placed = place(game(['A', 'B', 'C']), 0, songs);
+  const taken = challenge(placed, 'p1', 1);
+  expect(canChallenge(taken, 'p2')).toBe(false);
+  expect(taken.current.result).toBeNull();
+  expect(reveal(taken, songs).current.result.cardTo).toBe('p1');
+});

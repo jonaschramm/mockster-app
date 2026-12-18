@@ -1,0 +1,458 @@
+import './styles.css';
+import SONGS from '../data/songs.json';
+import * as E from './game/engine.js';
+import { buildDeck, filterSongs, DECADES } from './game/deck.js';
+import { createRng } from './game/rng.js';
+import { createAudio, artFor } from './audio/index.js';
+import * as sp from './audio/spotify.js';
+import * as store from './store.js';
+import * as V from './ui/views.js';
+import { toString } from './ui/dom.js';
+
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+const root = document.getElementById('app');
+const songMap = Object.fromEntries(SONGS.map((s) => [s.id, s]));
+const years = SONGS.map((s) => s.year);
+
+const defaultSetup = () => ({
+  teams: [{ name: 'Team 1' }, { name: 'Team 2' }],
+  target: 10,
+  targetTouched: false,
+  lang: 'all',
+  decades: DECADES.slice(),
+  startJokers: 2,
+  challenges: true,
+  finishRound: true,
+  sound: 'preview',
+  deviceId: null,
+});
+
+const ctx = {
+  test: TEST,
+  artFor,
+  view: 'home',
+  songMap,
+  songCount: SONGS.length,
+  yearRange: `${Math.min(...years)} bis ${Math.max(...years)}`,
+  setup: { ...defaultSetup(), ...(store.read('setup') || {}) },
+  game: null,
+  saved: null,
+  ui: { slot: null, challenger: null, challengeSlot: null, sheet: null, confirmQuit: false },
+  audio: null,
+  audioStatus: { playing: false, loading: false, error: null },
+  spotify: { loggedIn: sp.isLoggedIn(), user: null, premium: null, devices: [], sdk: sp.sdkSupported(), browser: null, error: null },
+};
+
+// ---------- Hilfen ----------
+function pool() {
+  return filterSongs(SONGS, { decades: ctx.setup.decades, lang: ctx.setup.lang });
+}
+function saveSetup() {
+  store.write('setup', ctx.setup);
+}
+// Gespeichert wird bis zur bestaetigten Ergebnisanzeige, damit das Finale ein Neuladen ueberlebt.
+function saveGame() {
+  store.write('game', ctx.game && !ctx.ui.results ? ctx.game : null);
+}
+function resetUi() {
+  ctx.ui = { slot: null, challenger: null, challengeSlot: null, sheet: null, confirmQuit: false };
+}
+let toastTimer;
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.setAttribute('role', 'status');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.remove(), 3500);
+}
+
+// Bildschirm waehrend des Spiels anlassen (Handy liegt in der Mitte).
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {
+    wakeLock = null;
+  }
+}
+document.addEventListener('visibilitychange', () => keepAwake(ctx.view === 'game' && ctx.game?.phase !== 'over'));
+
+// Sperrbildschirm und Kontrollzentrum zeigen keinen Songtitel.
+function hideMediaInfo() {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Mockster', artist: 'Song läuft', album: '' });
+}
+
+function render() {
+  const s = ctx.setup;
+  ctx.poolSize = pool().length;
+  ctx.canStart = s.teams.length >= 1 && ctx.poolSize >= s.teams.length + 1 && (TEST || s.sound === 'preview' || (ctx.spotify.loggedIn && s.deviceId && ctx.spotify.premium !== false));
+  ctx.saved = ctx.view === 'home' ? store.read('game') : null;
+  let view;
+  if (ctx.view === 'setup') view = V.setup(ctx);
+  else if (ctx.view === 'game') {
+    // Spielende ohne aufgedeckten Song (leerer Stapel, beendet): direkt zur Rangliste.
+    if (ctx.game.phase === 'over' && !ctx.game.current?.result) ctx.ui.results = true;
+    view = ctx.game.phase === 'over' && ctx.ui.results ? V.over(ctx) : V.game(ctx);
+  }
+  else view = V.home(ctx);
+  root.innerHTML = toString(view) + toString(V.sheet(ctx));
+  keepAwake(ctx.view === 'game' && ctx.game?.phase !== 'over' && !ctx.ui.results);
+  if (TEST) window.__mockster = { game: ctx.game, songs: songMap, view: ctx.view, audio: ctx.audioStatus };
+}
+
+// ---------- Ton ----------
+async function ensureAudio() {
+  const s = ctx.setup;
+  if (ctx.audio) return ctx.audio;
+  let audio;
+  if (TEST) audio = createAudio({ mode: 'test' });
+  else if (s.sound === 'spotify' && s.deviceId === 'browser') {
+    if (!ctx.spotify.browser) {
+      toast('Spotify-Player startet');
+      ctx.spotify.browser = await sp.createBrowserDevice((m) => toast(m));
+    }
+    audio = createAudio({ mode: 'spotify-browser', browserDevice: ctx.spotify.browser });
+  } else if (s.sound === 'spotify') audio = createAudio({ mode: 'spotify-device', deviceId: s.deviceId });
+  else audio = createAudio({ mode: 'preview' });
+  audio.onChange((st) => {
+    ctx.audioStatus = st;
+    if (ctx.view === 'game') render();
+  });
+  ctx.audio = audio;
+  return audio;
+}
+
+function prepareCurrent() {
+  if (ctx.game?.current && ctx.audio) ctx.audio.prepare(songMap[ctx.game.current.songId]);
+}
+
+async function refreshSpotify() {
+  if (!sp.isLoggedIn()) {
+    ctx.spotify.loggedIn = false;
+    return;
+  }
+  ctx.spotify.loggedIn = true;
+  ctx.spotify.error = null;
+  try {
+    const me = await sp.me();
+    ctx.spotify.user = me.display_name || me.id;
+    ctx.spotify.premium = me.product ? me.product === 'premium' : null;
+    ctx.spotify.devices = await sp.devices();
+    const ids = new Set(['browser', ...ctx.spotify.devices.map((d) => d.id)]);
+    if (!ids.has(ctx.setup.deviceId) || (ctx.setup.deviceId === 'browser' && !ctx.spotify.sdk)) {
+      ctx.setup.deviceId = ctx.spotify.sdk ? 'browser' : ctx.spotify.devices[0]?.id || null;
+      saveSetup();
+    }
+  } catch (e) {
+    ctx.spotify.error = e.message;
+    if (!sp.isLoggedIn()) ctx.spotify.loggedIn = false;
+  }
+}
+
+// ---------- Spielaktionen ----------
+function startGame() {
+  const s = ctx.setup;
+  const names = s.teams.map((t, i) => t.name.trim() || `Team ${i + 1}`);
+  const seed = TEST && params.get('seed') ? Number(params.get('seed')) : Date.now();
+  const deck = buildDeck(pool(), createRng(seed), TEST ? [] : store.read('recent', []));
+  ctx.game = E.createGame({
+    names,
+    songs: songMap,
+    deck,
+    settings: {
+      target: s.target,
+      startJokers: s.startJokers,
+      challenges: s.challenges,
+      finishRound: s.finishRound,
+      lives: names.length === 1 ? 3 : null,
+    },
+  });
+  resetUi();
+  ctx.ui.results = false;
+  ctx.view = 'game';
+  saveGame();
+  prepareCurrent();
+}
+
+function apply(fn) {
+  try {
+    const before = ctx.game;
+    ctx.game = fn(ctx.game);
+    if (ctx.game.phase === 'reveal' || (ctx.game.phase === 'over' && before.phase !== 'over' && ctx.game.current)) {
+      if (!TEST) store.pushRecent(ctx.game.current.songId);
+    }
+    saveGame();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+const actions = {
+  // Start
+  new() {
+    ctx.view = 'setup';
+    if (ctx.setup.sound === 'spotify') refreshSpotify().then(render);
+  },
+  async resume() {
+    ctx.game = store.read('game');
+    if (!ctx.game) return;
+    resetUi();
+    ctx.ui.results = false;
+    ctx.view = 'game';
+    if (ctx.setup.sound === 'spotify' && !TEST) await refreshSpotify();
+    ensureAudio().then(prepareCurrent, (e) => toast(e.message));
+  },
+  home() {
+    ctx.audio?.stop();
+    ctx.view = 'home';
+    resetUi();
+  },
+  rules() {
+    ctx.ui.sheet = 'rules';
+  },
+  'close-sheet'() {
+    ctx.ui.sheet = null;
+    ctx.ui.confirmQuit = false;
+  },
+
+  // Einrichtung
+  'team-add'() {
+    const t = ctx.setup.teams;
+    if (t.length >= 10) return;
+    t.push({ name: `Team ${t.length + 1}` });
+    autoTarget();
+    saveSetup();
+  },
+  'team-remove'(el) {
+    const t = ctx.setup.teams;
+    if (t.length <= 1) return;
+    t.splice(Number(el.dataset.i), 1);
+    autoTarget();
+    saveSetup();
+  },
+  target(el) {
+    ctx.setup.target = Number(el.dataset.v);
+    ctx.setup.targetTouched = true;
+    saveSetup();
+  },
+  lang(el) {
+    ctx.setup.lang = el.dataset.v;
+    saveSetup();
+  },
+  decade(el) {
+    const d = Number(el.dataset.v);
+    const set = new Set(ctx.setup.decades);
+    if (set.has(d)) {
+      if (set.size > 1) set.delete(d);
+    } else set.add(d);
+    ctx.setup.decades = DECADES.filter((x) => set.has(x));
+    saveSetup();
+  },
+  jokers(el) {
+    ctx.setup.startJokers = Number(el.dataset.v);
+    saveSetup();
+  },
+  challenges(el) {
+    ctx.setup.challenges = el.dataset.v === 'true';
+    saveSetup();
+  },
+  finish(el) {
+    ctx.setup.finishRound = el.dataset.v === 'true';
+    saveSetup();
+  },
+  sound(el) {
+    ctx.setup.sound = el.dataset.v;
+    ctx.audio = null;
+    saveSetup();
+    if (el.dataset.v === 'spotify') refreshSpotify().then(render);
+  },
+  'sp-login'() {
+    saveSetup();
+    store.write('resumeSetup', true);
+    sp.login();
+  },
+  'sp-logout'() {
+    sp.logout();
+    ctx.spotify = { ...ctx.spotify, loggedIn: false, user: null, devices: [], premium: null };
+    ctx.setup.deviceId = null;
+    saveSetup();
+  },
+  device(el) {
+    ctx.setup.deviceId = el.dataset.v;
+    ctx.audio = null;
+    saveSetup();
+  },
+  'devices-refresh'() {
+    refreshSpotify().then(render);
+  },
+  async start() {
+    if (!ctx.canStart) return;
+    ctx.audio?.stop();
+    ctx.audio = null;
+    try {
+      await ensureAudio();
+    } catch (e) {
+      toast(e.message);
+      return;
+    }
+    startGame();
+  },
+
+  // Zug
+  play() {
+    const cur = ctx.game?.current;
+    if (!cur) return;
+    const audio = ctx.audio;
+    if (!audio) {
+      ensureAudio().then((a) => a.play(songMap[cur.songId]).then(hideMediaInfo), (e) => toast(e.message));
+      return;
+    }
+    audio.toggle(songMap[cur.songId]);
+    hideMediaInfo();
+  },
+  slot(el) {
+    const i = Number(el.dataset.i);
+    ctx.ui.slot = ctx.ui.slot === i ? null : i;
+  },
+  place() {
+    if (ctx.ui.slot === null) return;
+    apply((g) => E.place(g, ctx.ui.slot, songMap));
+    ctx.ui.slot = null;
+  },
+  skip() {
+    ctx.audio?.stop();
+    apply((g) => E.skip(g));
+    ctx.ui.slot = null;
+    prepareCurrent();
+  },
+  challenge(el) {
+    ctx.ui.challenger = el.dataset.p;
+    ctx.ui.challengeSlot = null;
+  },
+  cslot(el) {
+    if (!ctx.ui.challenger) return;
+    const i = Number(el.dataset.i);
+    ctx.ui.challengeSlot = ctx.ui.challengeSlot === i ? null : i;
+  },
+  'challenge-confirm'() {
+    const { challenger, challengeSlot } = ctx.ui;
+    if (!challenger || challengeSlot === null) return;
+    apply((g) => E.challenge(g, challenger, challengeSlot));
+    ctx.ui.challenger = null;
+    ctx.ui.challengeSlot = null;
+  },
+  'challenge-cancel'() {
+    ctx.ui.challenger = null;
+    ctx.ui.challengeSlot = null;
+  },
+  reveal() {
+    apply((g) => E.reveal(g, songMap));
+  },
+  unplace() {
+    const slot = ctx.game.current.slot;
+    apply((g) => E.unplace(g));
+    ctx.ui.slot = slot;
+  },
+  guess(el) {
+    apply((g) => E.markGuess(g, el.dataset.v === 'yes'));
+  },
+  next() {
+    ctx.audio?.stop();
+    apply((g) => E.next(g));
+    resetUi();
+    prepareCurrent();
+    window.scrollTo(0, 0);
+  },
+  results() {
+    ctx.audio?.stop();
+    ctx.ui.results = true;
+    store.write('game', null);
+    store.write('setup', ctx.setup);
+  },
+  menu() {
+    ctx.ui.sheet = 'menu';
+  },
+  'quit-ask'() {
+    ctx.ui.confirmQuit = true;
+  },
+  quit() {
+    ctx.audio?.stop();
+    ctx.game = E.endNow(ctx.game);
+    ctx.ui.sheet = null;
+    ctx.ui.results = true;
+    store.write('game', null);
+  },
+  again() {
+    startGame();
+  },
+};
+
+function autoTarget() {
+  if (!ctx.setup.targetTouched) ctx.setup.target = ctx.setup.teams.length >= 5 ? 7 : 10;
+}
+
+// ---------- Ereignisse ----------
+root.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  // Klick in das Blatt selbst schliesst es nicht.
+  if (el.dataset.action === 'close-sheet' && ev.target.closest('[data-stop]') && !ev.target.closest('button')) return;
+  const fn = actions[el.dataset.action];
+  if (!fn) return;
+  await fn(el);
+  render();
+});
+
+root.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (el.dataset.input === 'team-name') {
+    ctx.setup.teams[Number(el.dataset.i)].name = el.value;
+    saveSetup();
+  }
+});
+
+document.addEventListener('keydown', (ev) => {
+  if (ctx.view !== 'game' || ev.target.matches('input')) return;
+  if (ev.code === 'Space') {
+    ev.preventDefault();
+    actions.play();
+    render();
+  }
+});
+
+// ---------- Start ----------
+async function boot() {
+  const res = await sp.handleRedirect().catch((e) => ({ error: e.message }));
+  if (res?.error) toast('Spotify-Anmeldung fehlgeschlagen: ' + res.error);
+  if (store.read('resumeSetup')) {
+    store.write('resumeSetup', null);
+    ctx.view = 'setup';
+    ctx.setup.sound = 'spotify';
+  }
+  if (TEST) {
+    ctx.setup.sound = 'preview';
+    if (params.get('teams')) ctx.setup.teams = params.get('teams').split(',').map((name) => ({ name }));
+  }
+  render();
+  if (ctx.view === 'setup' && ctx.setup.sound === 'spotify') {
+    await refreshSpotify();
+    render();
+  }
+}
+
+boot();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD && !TEST) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

@@ -1,0 +1,11 @@
+import { chromium } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+const [dir, out] = process.argv.slice(2);
+const files = fs.readdirSync(dir).filter((f) => /^\d-.*\.png$/.test(f)).sort();
+const imgs = files.map((f) => `<figure><img src="data:image/png;base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}"><figcaption>${f}</figcaption></figure>`).join('');
+const b = await chromium.launch({ channel: 'chrome' });
+const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
+await p.setContent(`<style>body{margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#888;font:12px sans-serif}img{width:100%;display:block}figure{margin:0}</style>${imgs}`);
+await p.screenshot({ path: out, fullPage: true });
+await b.close();

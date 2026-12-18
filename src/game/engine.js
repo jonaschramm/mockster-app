@@ -1,0 +1,251 @@
+// Spiellogik ohne Oberflaeche. Jede Aktion bekommt einen Zustand und liefert
+// einen neuen zurueck; der alte bleibt unveraendert (gut fuer Tests und Speichern).
+//
+// Ablauf eines Zugs:
+//   listen  -> aktive Person hoert den Song und waehlt eine Luecke (place)
+//   placed  -> andere duerfen fuer 1 Joker Einspruch mit einer anderen Luecke einlegen
+//   reveal  -> Jahr wird aufgedeckt, Karte wandert in eine Zeitleiste oder auf den Ablagestapel
+//   over    -> jemand hat das Ziel erreicht oder der Stapel ist leer
+
+export const DEFAULTS = Object.freeze({
+  target: 10, // Karten zum Sieg
+  startJokers: 2,
+  maxJokers: 5,
+  challenges: true, // Einspruch erlaubt
+  lives: null, // nur Solo: Fehler bis Spielende
+  finishRound: true, // Runde zu Ende spielen, damit alle gleich viele Zuege haben
+});
+
+const clone = (x) => structuredClone(x);
+
+function yearOf(songs, id) {
+  const s = songs[id];
+  if (!s) throw new Error('Unbekannter Song: ' + id);
+  return s.year;
+}
+
+// Luecke i liegt vor timeline[i]; i === length heisst "ganz rechts".
+export function isCorrectSlot(timeline, slot, year, songs) {
+  if (!Number.isInteger(slot) || slot < 0 || slot > timeline.length) return false;
+  const left = slot > 0 ? yearOf(songs, timeline[slot - 1]) : -Infinity;
+  const right = slot < timeline.length ? yearOf(songs, timeline[slot]) : Infinity;
+  return left <= year && year <= right;
+}
+
+// Sortiert einfuegen; gleiche Jahre bleiben stabil hinten.
+export function insertSorted(timeline, id, songs) {
+  const year = yearOf(songs, id);
+  let i = 0;
+  while (i < timeline.length && yearOf(songs, timeline[i]) <= year) i++;
+  const t = timeline.slice();
+  t.splice(i, 0, id);
+  return t;
+}
+
+export function activePlayer(state) {
+  return state.players[state.turn];
+}
+
+function draw(state) {
+  const id = state.deck.shift();
+  state.current = id ? { songId: id, slot: null, challenges: [], result: null, guessed: null } : null;
+  return id;
+}
+
+export function createGame({ names, songs, deck, settings = {} }) {
+  if (!names?.length) throw new Error('Mindestens eine Person');
+  const cfg = { ...DEFAULTS, ...settings };
+  if (names.length === 1) cfg.challenges = false;
+  if (deck.length < names.length + 1) throw new Error('Zu wenige Songs für diese Runde');
+  const state = {
+    v: 1,
+    settings: cfg,
+    players: names.map((name, i) => ({
+      id: 'p' + i,
+      name,
+      timeline: [],
+      jokers: cfg.startJokers,
+      lives: cfg.lives,
+    })),
+    deck: deck.slice(),
+    discard: [],
+    turn: 0,
+    round: 1,
+    phase: 'listen',
+    current: null,
+    winner: null,
+    finalRound: false,
+    turns: 0,
+  };
+  // Jede Person startet mit einer offenen Karte.
+  for (const p of state.players) {
+    const id = state.deck.shift();
+    p.timeline = insertSorted(p.timeline, id, songs);
+  }
+  draw(state);
+  return state;
+}
+
+export function place(prev, slot, songs) {
+  if (prev.phase !== 'listen') throw new Error('Gerade nicht möglich: place');
+  const p = activePlayer(prev);
+  if (!Number.isInteger(slot) || slot < 0 || slot > p.timeline.length) throw new Error('Ungültige Lücke');
+  const state = clone(prev);
+  state.current.slot = slot;
+  state.phase = 'placed';
+  if (!state.settings.challenges || !canAnyoneChallenge(state)) return reveal(state, songs);
+  return state;
+}
+
+// Lücke zurücknehmen, solange noch niemand Einspruch eingelegt hat.
+export function unplace(prev) {
+  if (prev.phase !== 'placed' || prev.current.challenges.length) throw new Error('Gerade nicht möglich: unplace');
+  const state = clone(prev);
+  state.current.slot = null;
+  state.phase = 'listen';
+  return state;
+}
+
+export function canChallenge(state, playerId) {
+  if (state.phase !== 'placed' || !state.settings.challenges) return false;
+  const p = state.players.find((x) => x.id === playerId);
+  if (!p || p.id === activePlayer(state).id || p.jokers < 1) return false;
+  return !state.current.challenges.some((c) => c.playerId === playerId);
+}
+
+function canAnyoneChallenge(state) {
+  return state.players.some((p) => canChallenge(state, p.id));
+}
+
+// Freie Luecken fuer einen Einspruch: nicht die der aktiven Person, nicht doppelt.
+export function freeChallengeSlots(state) {
+  const n = activePlayer(state).timeline.length;
+  const taken = new Set([state.current.slot, ...state.current.challenges.map((c) => c.slot)]);
+  const out = [];
+  for (let i = 0; i <= n; i++) if (!taken.has(i)) out.push(i);
+  return out;
+}
+
+export function challenge(prev, playerId, slot) {
+  if (!canChallenge(prev, playerId)) throw new Error('Einspruch nicht möglich');
+  if (!freeChallengeSlots(prev).includes(slot)) throw new Error('Lücke schon belegt');
+  const state = clone(prev);
+  state.players.find((x) => x.id === playerId).jokers -= 1;
+  state.current.challenges.push({ playerId, slot });
+  return state;
+}
+
+export function reveal(prev, songs) {
+  if (prev.phase !== 'placed') throw new Error('Gerade nicht möglich: reveal');
+  const state = clone(prev);
+  const cur = state.current;
+  const p = activePlayer(state);
+  const year = yearOf(songs, cur.songId);
+  const correct = isCorrectSlot(p.timeline, cur.slot, year, songs);
+  let winnerId = null;
+  if (correct) {
+    p.timeline = insertSorted(p.timeline, cur.songId, songs);
+    winnerId = p.id;
+  } else {
+    const thief = cur.challenges.find((c) => isCorrectSlot(p.timeline, c.slot, year, songs));
+    if (thief) {
+      const t = state.players.find((x) => x.id === thief.playerId);
+      t.timeline = insertSorted(t.timeline, cur.songId, songs);
+      winnerId = t.id;
+    } else {
+      state.discard.push(cur.songId);
+    }
+    if (p.lives != null) p.lives -= 1;
+  }
+  cur.result = { correct, cardTo: winnerId, year };
+  state.phase = 'reveal';
+  state.turns += 1;
+  checkEnd(state);
+  return state;
+}
+
+// Nach dem Aufdecken: Titel und Interpret richtig genannt -> +1 Joker.
+export function markGuess(prev, ok) {
+  if (prev.phase !== 'reveal' && prev.phase !== 'over') throw new Error('Gerade nicht möglich: markGuess');
+  if (prev.current?.guessed !== null && prev.current?.guessed !== undefined) return prev;
+  const state = clone(prev);
+  state.current.guessed = !!ok;
+  if (ok) {
+    const p = activePlayer(state);
+    p.jokers = Math.min(state.settings.maxJokers, p.jokers + 1);
+    // Spiel gerade beendet: der neue Joker zaehlt fuer den Gleichstand mit.
+    if (state.phase === 'over' && state.winner?.reason === 'target' && state.players.length > 1) endByRanking(state, 'target');
+  }
+  return state;
+}
+
+// Song ueberspringen kostet 1 Joker.
+export function skip(prev) {
+  if (prev.phase !== 'listen') throw new Error('Gerade nicht möglich: skip');
+  const p = activePlayer(prev);
+  if (p.jokers < 1) throw new Error('Kein Joker');
+  const state = clone(prev);
+  activePlayer(state).jokers -= 1;
+  state.discard.push(state.current.songId);
+  if (!draw(state)) endByRanking(state, 'deck');
+  return state;
+}
+
+export function next(prev) {
+  if (prev.phase !== 'reveal') throw new Error('Gerade nicht möglich: next');
+  const state = clone(prev);
+  state.turn = (state.turn + 1) % state.players.length;
+  if (state.turn === 0) {
+    if (state.finalRound) {
+      endByRanking(state, 'target');
+      return state;
+    }
+    state.round += 1;
+  }
+  state.phase = 'listen';
+  if (!draw(state)) endByRanking(state, 'deck');
+  return state;
+}
+
+function checkEnd(state) {
+  const { target, finishRound } = state.settings;
+  const done = state.players.find((p) => p.timeline.length >= target);
+  if (done) {
+    const lastSeat = state.turn === state.players.length - 1;
+    if (finishRound && !lastSeat) {
+      state.finalRound = true;
+      return;
+    }
+    endByRanking(state, 'target');
+    return;
+  }
+  const solo = state.players.length === 1 && state.players[0];
+  if (solo && solo.lives != null && solo.lives <= 0) {
+    state.phase = 'over';
+    state.winner = { ids: [solo.id], reason: 'lives' };
+  }
+}
+
+// Ende nach Rangliste: meiste Karten, dann meiste Joker; Gleichstand = gemeinsamer Sieg.
+function endByRanking(state, reason) {
+  state.phase = 'over';
+  if (reason === 'deck' || reason === 'quit') state.current = null;
+  const best = Math.max(...state.players.map((p) => p.timeline.length));
+  const top = state.players.filter((p) => p.timeline.length === best);
+  const bestJ = Math.max(...top.map((p) => p.jokers));
+  state.winner = { ids: top.filter((p) => p.jokers === bestJ).map((p) => p.id), reason };
+}
+
+// Spiel vorzeitig beenden (Menue): gleiche Wertung wie am Ende.
+export function endNow(prev) {
+  const state = clone(prev);
+  endByRanking(state, 'quit');
+  return state;
+}
+
+// Rangliste fuer den Endbildschirm.
+export function ranking(state) {
+  return state.players
+    .slice()
+    .sort((a, b) => b.timeline.length - a.timeline.length || b.jokers - a.jokers);
+}

@@ -14,6 +14,7 @@ export const DEFAULTS = Object.freeze({
   challenges: true, // Einspruch erlaubt
   lives: null, // nur Solo: Fehler bis Spielende
   finishRound: true, // Runde zu Ende spielen, damit alle gleich viele Zuege haben
+  guessAll: true, // alle duerfen raten, wer Titel und Interpret zuerst nennt, bekommt den Joker
 });
 
 const clone = (x) => structuredClone(x);
@@ -165,17 +166,41 @@ export function reveal(prev, songs) {
 }
 
 // Nach dem Aufdecken: Titel und Interpret richtig genannt -> +1 Joker.
-export function markGuess(prev, ok) {
+// Wer hat Titel und Interpret zuerst genannt? who: Spieler-ID, true (Team am Zug) oder false/null (niemand).
+// Der Joker geht an dieses Team (hoechstens maxJokers).
+export function markGuess(prev, who) {
   if (prev.phase !== 'reveal' && prev.phase !== 'over') throw new Error('Gerade nicht möglich: markGuess');
   if (prev.current?.guessed !== null && prev.current?.guessed !== undefined) return prev;
   const state = clone(prev);
-  state.current.guessed = !!ok;
-  if (ok) {
-    const p = activePlayer(state);
-    p.jokers = Math.min(state.settings.maxJokers, p.jokers + 1);
-    // Spiel gerade beendet: der neue Joker zaehlt fuer den Gleichstand mit.
-    if (state.phase === 'over' && state.winner?.reason === 'target' && state.players.length > 1) endByRanking(state, 'target');
+  const cur = state.current;
+  const id = who === true ? activePlayer(state).id : who || null;
+  const p = id ? state.players.find((x) => x.id === id) : null;
+  cur.guessed = !!p;
+  cur.guessedBy = p ? p.id : null;
+  cur.guessJoker = false;
+  if (p && p.jokers < state.settings.maxJokers) {
+    p.jokers++;
+    cur.guessJoker = true;
   }
+  // Spiel gerade beendet: der neue Joker zaehlt fuer den Gleichstand mit.
+  if (state.phase === 'over' && state.winner?.reason === 'target' && state.players.length > 1) endByRanking(state, 'target');
+  return state;
+}
+
+// Falsch angetippt: Auswahl zuruecknehmen.
+export function unmarkGuess(prev) {
+  const cur0 = prev.current;
+  if (!cur0 || cur0.guessed === null || cur0.guessed === undefined) return prev;
+  const state = clone(prev);
+  const cur = state.current;
+  if (cur.guessJoker) {
+    const p = state.players.find((x) => x.id === cur.guessedBy);
+    if (p) p.jokers--;
+  }
+  cur.guessed = null;
+  cur.guessedBy = null;
+  cur.guessJoker = false;
+  if (state.phase === 'over' && state.winner?.reason === 'target' && state.players.length > 1) endByRanking(state, 'target');
   return state;
 }
 

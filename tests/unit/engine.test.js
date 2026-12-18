@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createGame, place, challenge, reveal, next, skip, markGuess,
+  createGame, place, challenge, reveal, next, skip, markGuess, unmarkGuess,
   isCorrectSlot, insertSorted, freeChallengeSlots, canChallenge, ranking,
 } from '../../src/game/engine.js';
 import { createRng } from '../../src/game/rng.js';
@@ -158,6 +158,25 @@ describe('Joker', () => {
     s = markGuess(s, true);
     s = markGuess(s, true);
     expect(s.players[0].jokers).toBe(5);
+  });
+  it('markGuess: jedes Team kann zuerst erraten, Rueckgaengig nimmt den Joker zurueck', () => {
+    let s = game(['A', 'B'], ids, { challenges: false, startJokers: 1 });
+    s = place(s, 0, songs);
+    const b = s.players[1].id;
+    s = markGuess(s, b);
+    expect(s.players.map((p) => p.jokers)).toEqual([1, 2]);
+    expect(s.current.guessedBy).toBe(b);
+    s = unmarkGuess(s);
+    expect(s.players.map((p) => p.jokers)).toEqual([1, 1]);
+    s = markGuess(s, null);
+    expect(s.current.guessed).toBe(false);
+    expect(s.players.map((p) => p.jokers)).toEqual([1, 1]);
+  });
+  it('unmarkGuess bei vollen Jokern nimmt nichts weg', () => {
+    let s = game(['A', 'B'], ids, { challenges: false, startJokers: 5, maxJokers: 5 });
+    s = place(s, 0, songs);
+    s = unmarkGuess(markGuess(s, s.players[1].id));
+    expect(s.players[1].jokers).toBe(5);
   });
 });
 

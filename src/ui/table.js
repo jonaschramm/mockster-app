@@ -86,9 +86,76 @@ function edgeLayout(n, W, H, margin, gap) {
   return null;
 }
 
+// Eigene Sitzordnung: seats[i] = { e, t }. e = Kante (0 unten, 1 links, 2 oben, 3 rechts),
+// t = Lage entlang der Kante im Uhrzeigersinn (0..1). Kanten ohne Team geben ihre Ecken frei,
+// so passt auch "uebers Eck" (z. B. unten und links).
+export const validSeats = (seats, n) =>
+  Array.isArray(seats) && seats.length === n && seats.every((s) => s && [0, 1, 2, 3].includes(s.e) && s.t >= 0 && s.t <= 1);
+
+function seatLayout(seats, W, H, margin, gap) {
+  const n = seats.length;
+  const counts = [0, 0, 0, 0];
+  seats.forEach((s) => counts[s.e]++);
+  const short = Math.min(W, H);
+  const used = (e) => counts[e] > 0;
+  for (let h = Math.round(short * (Math.max(...counts) <= 1 ? 0.23 : n <= 6 ? 0.2 : 0.17)); h >= 100; h -= 10) {
+    const inset = margin + h + gap;
+    // Spannweite jeder Kante: an einer besetzten Nachbarkante bleibt die Ecke frei.
+    const x0 = used(1) ? inset : margin;
+    const x1 = used(3) ? W - inset : W - margin;
+    const y0 = used(2) ? inset : margin;
+    const y1 = used(0) ? H - inset : H - margin;
+    // Mittelfeld (Kreis) muss zu jeder besetzten Kante Abstand halten.
+    let C = Math.min(400, short - 2 * margin);
+    if (used(0) || used(2)) C = Math.min(C, H - 2 * inset - 2 * gap);
+    if (used(1) || used(3)) C = Math.min(C, W - 2 * inset - 2 * gap);
+    if (C < 210) continue;
+    const zones = new Array(n);
+    for (let e = 0; e < 4; e++) {
+      const idx = seats
+        .map((s, i) => [s.t, i])
+        .filter(([, i]) => seats[i].e === e)
+        .sort((a, b) => a[0] - b[0])
+        .map(([, i]) => i);
+      if (!idx.length) continue;
+      const horiz = e === 0 || e === 2;
+      const len = horiz ? x1 - x0 : y1 - y0;
+      const seg = len / idx.length;
+      const off = margin + h / 2;
+      idx.forEach((i, j) => {
+        const p = seg * (j + 0.5); // vom Anfang der Kante im Uhrzeigersinn
+        const [x, y] = e === 0 ? [x1 - p, H - off] : e === 1 ? [off, y1 - p] : e === 2 ? [x0 + p, off] : [W - off, y0 + p];
+        zones[i] = { a: (e * Math.PI) / 2, deg: e * 90, w: Math.floor(seg - gap), h, x, y };
+      });
+    }
+    if (zones.every((z) => z.w >= 150)) return { zones, center: { x: W / 2, y: H / 2, size: C }, depth: h };
+  }
+  return null;
+}
+
+// Sitzplaetze aus einer fertigen Anordnung ablesen (Startpunkt fuers Verschieben).
+export function seatsFromLayout(L, W, H) {
+  return L.zones.map((z) => {
+    const e = Math.round((((z.deg % 360) + 360) % 360) / 90) % 4;
+    return { e, t: seatT(e, z.x, z.y, W, H) };
+  });
+}
+// Lage eines Punkts entlang Kante e im Uhrzeigersinn (unten rechts->links, links unten->oben, ...).
+export const seatT = (e, x, y, W, H) => Math.min(1, Math.max(0, e === 0 ? (W - x) / W : e === 1 ? (H - y) / H : e === 2 ? x / W : y / H));
+// Naechste Kante zu einem Punkt.
+export const nearestEdge = (x, y, W, H) => {
+  const d = [H - y, x, y, W - x];
+  return d.indexOf(Math.min(...d));
+};
+
 // Anordnung fuer n Teams auf einem Bildschirm W x H. Liefert Reihen und Mittelfeld oder null.
 // Bis 4 Teams gleichmaessig im Kreis (gegenueber, Dreieck, alle Kanten), ab 5 reihum an den Kanten.
-export function tableLayout(n, W, H, { margin = 14, gap = 14 } = {}) {
+// Mit seats: eigene Sitzordnung (faellt auf die automatische zurueck, wenn sie nicht passt).
+export function tableLayout(n, W, H, { margin = 14, gap = 14, seats = null } = {}) {
+  if (validSeats(seats, n)) {
+    const L = seatLayout(seats, W, H, margin, gap);
+    if (L) return L;
+  }
   if (n >= 5) return edgeLayout(n, W, H, margin, gap);
   const angles = Array.from({ length: n }, (_, i) => (i * 2 * Math.PI) / n);
   const short = Math.min(W, H);

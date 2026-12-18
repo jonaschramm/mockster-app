@@ -109,3 +109,48 @@ export function enableDrag(root, { start, release, drop }) {
     };
   });
 }
+
+// Sitzordnung: eine Reihe an ihrer Kopfzeile an eine andere Kante oder Stelle ziehen.
+// Knoepfe in der Kopfzeile bleiben Knoepfe; erst ab 12 px Bewegung wird verschoben.
+export function enableSeatDrag(root, { start, drop }) {
+  root.addEventListener('pointerdown', (ev) => {
+    const head = ev.target.closest('.zone-head');
+    if (!head || ev.target.closest('button') || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    const zone = head.closest('.zone');
+    const i = Number(zone.dataset.zone);
+    const sx = ev.clientX;
+    const sy = ev.clientY;
+    let moving = false;
+    const onMove = (e) => {
+      if (e.pointerId !== ev.pointerId) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (!moving) {
+        if (Math.hypot(dx, dy) < 12) return;
+        moving = true;
+        start();
+        zone.classList.add('moving');
+      }
+      zone.style.translate = `${dx}px ${dy}px`;
+    };
+    const onUp = (e) => {
+      if (e.pointerId !== ev.pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (!moving) return;
+      zone.classList.remove('moving');
+      zone.style.translate = '';
+      const swallow = (c) => {
+        c.stopPropagation();
+        c.preventDefault();
+      };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+      drop(e.type === 'pointerup' ? { i, x: e.clientX, y: e.clientY } : null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}

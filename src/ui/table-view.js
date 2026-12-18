@@ -2,20 +2,24 @@
 import { html, raw } from './dom.js';
 import { activePlayer, canChallenge, freeChallengeSlots, isCorrectSlot } from '../game/engine.js';
 import { tableLayout, rowLayout, gapCenters } from './table.js';
-import { color, swatch, jokers } from './views.js';
+import { color, jokers, avatar, photoOf } from './views.js';
 
 export const HEAD = 40; // Kopfzeile einer Reihe (Name, Punkte, Einspruch)
 export const PAD = 10;
 
-export function cardSize(z) {
-  const ch = Math.min(210, z.h - HEAD - 2 * PAD);
-  return { ch, cw: Math.round(ch * 0.68) };
+// Kartengroesse: so breit, wie die Reihe es erlaubt (mindestens fuer 5 Karten gerechnet),
+// zwischen 0,7 und 1,0 der Kartenhoehe. count = Karten in der Reihe einschliesslich der naechsten.
+export function cardSize(z, count = 0) {
+  const ch = Math.min(230, z.h - HEAD - 2 * PAD);
+  const k = Math.max(count, 5);
+  const fit = Math.floor((z.w - 2 * PAD - 2 * 26 - (k - 1) * 10) / k);
+  return { ch, cw: Math.round(Math.max(ch * 0.7, Math.min(ch, fit))) };
 }
 
-// Aufgedeckte Karte: Jahr gross, darunter Titel und Interpret.
-function front(song, { cls = '', left = null, k = '' } = {}) {
+// Aufgedeckte Karte wie eine Spielkarte: Cover, Jahr gross, Titel, Interpret.
+function front(song, art, { cls = '', left = null, k = '' } = {}) {
   return html`<div class="tcard ${cls}" style="${left === null ? '' : `left:${left}px`}" data-k="${k}">
-    <span class="y">${song.year}</span><span class="t">${song.title}</span><span class="r">${song.artist}</span>
+    ${art ? html`<img class="cv" src="${art}" alt="" loading="lazy" draggable="false" />` : html`<span class="cv none"></span>`}<span class="y">${song.year}</span><span class="t">${song.title}</span><span class="r">${song.artist}</span>
   </div>`;
 }
 
@@ -25,6 +29,21 @@ function back({ cls = '', left = null, k = '', drag = false, deg = 0, state = ''
   return html`<div class="tcard back ${cls} ${state}" style="${left === null ? '' : `left:${left}px;`}--deg:${deg}deg" data-k="${k}" data-deg="${deg}" ${attrs}><i></i></div>`;
 }
 
+// Joker fuers Raten in der Kopfzeile: alle tippen selbst auf „Erraten“ (wer zuerst war), sonst nur das Team am Zug.
+function guessAct(g, p, isTurn) {
+  const cur = g.current;
+  const full = p.jokers >= g.settings.maxJokers;
+  if (cur.guessed !== null && cur.guessed !== undefined) {
+    if (cur.guessedBy === p.id) return html`<span class="small strong">${cur.guessJoker ? '+1 Joker' : 'Erraten, Joker voll'}</span><button class="chip" data-action="guess-undo">Rückgängig</button>`;
+    return isTurn && !cur.guessedBy ? html`<span class="small muted">Kein Joker</span><button class="chip" data-action="guess-undo">Rückgängig</button>` : '';
+  }
+  if (g.settings.guessAll !== false && g.players.length > 1) {
+    return html`<span class="lbl small">Titel und Interpret zuerst genannt?</span><button class="chip" data-action="guess" data-p="${p.id}">Erraten${full ? '' : ', +1'}</button>`;
+  }
+  if (!isTurn) return '';
+  return html`<span class="lbl small">Titel und Interpret genannt?</span><button class="chip" data-action="guess" data-v="no">Nein</button><button class="chip" data-action="guess" data-v="yes">Ja${full ? '' : ', +1'}</button>`;
+}
+
 function zoneView(ctx, z, i) {
   const g = ctx.game;
   const S = ctx.songMap;
@@ -32,7 +51,6 @@ function zoneView(ctx, z, i) {
   const p = g.players[i];
   const cur = g.current;
   const isTurn = i === g.turn;
-  const { cw: width, ch } = cardSize(z);
   const rowW = z.w - 2 * PAD;
   const tl = p.timeline;
   const revealed = g.phase === 'reveal' || (g.phase === 'over' && cur?.result);
@@ -48,6 +66,7 @@ function zoneView(ctx, z, i) {
   }
   // Bei langen Reihen gleich breite Jahresstreifen mit getrennten Trefferflächen.
   const count = items.length + Number(isTurn && g.phase === 'listen');
+  const { cw: width, ch } = cardSize(z, count);
   const step = (rowW - 24) / count;
   const dense = count > 1 && step < width * .8;
   const cw = dense ? step : width;
@@ -55,7 +74,7 @@ function zoneView(ctx, z, i) {
   const lefts = rowLayout(items.length, rowW, cw, { pad, gap: dense ? 0 : 10 });
   const centers = gapCenters(lefts, cw, rowW, { pad, gap: dense ? 0 : 10 });
   const stacked = !dense && items.length > 1 && lefts[1] - lefts[0] < cw;
-  const cards = items.map((it, k) => (it.back ? back({ cls: it.cls, left: lefts[k], k }) : front(it.song, { cls: it.cls, left: lefts[k], k })));
+  const cards = items.map((it, k) => (it.back ? back({ cls: it.cls, left: lefts[k], k }) : front(it.song, it.song.img || ctx.artFor(it.song.id), { cls: it.cls, left: lefts[k], k })));
 
   // Luecken: zum Antippen (Einordnen oder Einspruch) und Markierungen fuer Einsprueche
   let extra = [];
@@ -85,16 +104,13 @@ function zoneView(ctx, z, i) {
   } else if (g.phase === 'placed' && !isTurn) {
     if (ui.challenger === p.id) act = html`<span class="lbl small">Lücke bei ${activePlayer(g).name} antippen</span><button class="chip" data-action="challenge-cancel">Abbrechen</button>`;
     else if (!ui.challenger && canChallenge(g, p.id)) act = html`<button class="chip" data-action="challenge" data-p="${p.id}" title="Kostet 1 Joker">Einspruch</button>`;
-  } else if (isTurn && revealed) {
-    act =
-      cur.guessed === null || cur.guessed === undefined
-        ? html`<span class="lbl small">Titel und Interpret genannt?</span><button class="chip" data-action="guess" data-v="no">Nein</button><button class="chip" data-action="guess" data-v="yes">Ja${p.jokers < g.settings.maxJokers ? ', +1' : ''}</button>`
-        : html`<span class="small muted">${cur.guessed ? (p.jokers === g.settings.maxJokers ? 'Joker voll' : '+1 Joker') : 'Kein Joker'}</span>`;
+  } else if (revealed) {
+    act = guessAct(g, p, isTurn);
   }
   const lives = p.lives != null ? html`<span class="small muted">${p.lives} Leben</span>` : '';
   return html`<section class="zone ${isTurn ? 'turn' : ''}" data-zone="${i}" data-target="${target}"
       style="left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px;--a:${z.deg}deg;--team:${color(i)};--cw:${cw}px;--ch:${ch}px;--hit:${Math.min(44, lefts.length > 1 ? lefts[1] - lefts[0] : cw)}px">
-    <div class="zone-head">${swatch(i)}<b>${p.name}</b><span class="num muted">${tl.length}/${g.settings.target}</span>${jokers(p.jokers, g.settings.maxJokers)}${lives}<span class="spacer"></span>${act}</div>
+    <div class="zone-head">${avatar(i, photoOf(ctx, g.avatars?.[i]), isTurn && g.phase !== 'over' ? 'on' : '')}<b>${p.name}</b><span class="num muted">${tl.length}/${g.settings.target}</span>${jokers(p.jokers, g.settings.maxJokers)}${lives}<span class="spacer"></span>${act}</div>
     <div class="row ${dense ? 'dense' : ''} ${stacked ? 'stacked' : ''}">${cards}${extra}</div>
   </section>`;
 }
@@ -151,7 +167,7 @@ const eye = raw('<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 24c5-9 
 
 // Ganze Tischansicht; null, wenn der Bildschirm zu klein ist (dann normale Ansicht).
 export function tableGame(ctx) {
-  const L = tableLayout(ctx.game.players.length, ctx.screen.w, ctx.screen.h);
+  const L = tableLayout(ctx.game.players.length, ctx.screen.w, ctx.screen.h, { seats: ctx.game.seats });
   if (!L) return null;
   const answered = ctx.game.current?.guessed != null;
   return html`<div class="stage ${answered ? 'answered' : ''}">${ctx.game.players.map((_, i) => zoneView(ctx, L.zones[i], i))}${centerView(ctx, L)}</div>`;
@@ -162,7 +178,7 @@ export function seatMap(ctx) {
   const n = ctx.setup.teams.length;
   const W = ctx.screen.w;
   const H = ctx.screen.h;
-  const L = tableLayout(n, W, H);
+  const L = tableLayout(n, W, H, { seats: ctx.setup.seats });
   if (!L) return '';
   return html`<svg class="seatmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sitzplan">
     <rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="48" fill="none" stroke="currentColor" stroke-width="6" opacity=".35" />

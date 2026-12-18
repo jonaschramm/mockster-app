@@ -30,6 +30,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
+        NSCameraUsageDescription: "Für Profilfotos der Teams."
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true   # nur fuer Tests im Simulator gegen den lokalen Server

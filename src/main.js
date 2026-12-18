@@ -9,7 +9,8 @@ import * as sp from './audio/spotify.js';
 import * as store from './store.js';
 import * as V from './ui/views.js';
 import * as TV from './ui/table-view.js';
-import { enableDrag } from './ui/drag.js';
+import { enableDrag, enableSeatDrag } from './ui/drag.js';
+import { tableLayout, seatsFromLayout, validSeats, nearestEdge, seatT } from './ui/table.js';
 import { toString } from './ui/dom.js';
 
 const params = new URLSearchParams(location.search);
@@ -52,6 +53,7 @@ const ctx = {
   game: null,
   saved: null,
   ui: { slot: null, challenger: null, challengeSlot: null, sheet: null, confirmQuit: false },
+  profiles: store.read('profiles', []),
   audio: null,
   audioStatus: { playing: false, loading: false, error: null },
   spotify: { loggedIn: sp.isLoggedIn(), user: null, premium: null, devices: [], sdk: sp.sdkSupported(), browser: null, error: null },
@@ -204,10 +206,13 @@ function startGame() {
       startJokers: s.startJokers,
       challenges: s.challenges,
       finishRound: s.finishRound,
+      guessAll: s.guessAll !== false,
       lives: names.length === 1 ? 3 : null,
     },
   });
   ctx.game.table = !!(s.table && WIDE);
+  ctx.game.seats = validSeats(s.seats, names.length) ? s.seats : null;
+  ctx.game.avatars = s.teams.map((t) => (ctx.profiles.some((p) => p.id === t.profileId) ? t.profileId : null));
   resetUi();
   ctx.ui.results = false;
   ctx.view = 'game';
@@ -256,6 +261,42 @@ const actions = {
     ctx.ui.confirmQuit = false;
   },
 
+  // Profile (Name und Foto, auf diesem Geraet gespeichert)
+  profiles(el) {
+    ctx.ui.sheet = 'profiles';
+    ctx.ui.profileFor = Number(el.dataset.i);
+    ctx.ui.newPhoto = null;
+    ctx.ui.newName = '';
+    ctx.ui.confirmDelete = null;
+  },
+  'profile-use'(el) {
+    useProfile(el.dataset.id);
+  },
+  'profile-save'() {
+    const i = ctx.ui.profileFor;
+    const name = (ctx.ui.newName || '').trim() || ctx.setup.teams[i]?.name || `Team ${i + 1}`;
+    const p = { id: 'p' + Date.now().toString(36), name, photo: ctx.ui.newPhoto || null };
+    ctx.profiles.push(p);
+    saveProfiles();
+    useProfile(p.id);
+  },
+  'profile-delete-ask'(el) {
+    ctx.ui.confirmDelete = el.dataset.id;
+  },
+  'profile-delete'(el) {
+    const id = el.dataset.id;
+    ctx.profiles = ctx.profiles.filter((p) => p.id !== id);
+    for (const t of ctx.setup.teams) if (t.profileId === id) delete t.profileId;
+    ctx.ui.confirmDelete = null;
+    saveProfiles();
+    saveSetup();
+  },
+  'profile-clear'() {
+    delete ctx.setup.teams[ctx.ui.profileFor].profileId;
+    saveSetup();
+    ctx.ui.sheet = null;
+  },
+
   // Einrichtung
   'team-add'() {
     const t = ctx.setup.teams;
@@ -299,6 +340,17 @@ const actions = {
   },
   challenges(el) {
     ctx.setup.challenges = el.dataset.v === 'true';
+    saveSetup();
+  },
+  'seats-auto'() {
+    ctx.setup.seats = null;
+    if (ctx.game) ctx.game.seats = null;
+    saveSetup();
+    if (ctx.game) saveGame();
+    ctx.ui.sheet = null;
+  },
+  'guess-all'(el) {
+    ctx.setup.guessAll = el.dataset.v === 'true';
     saveSetup();
   },
   finish(el) {
@@ -405,7 +457,10 @@ const actions = {
     ctx.ui.slot = slot;
   },
   guess(el) {
-    apply((g) => E.markGuess(g, el.dataset.v === 'yes'));
+    apply((g) => E.markGuess(g, el.dataset.p || el.dataset.v === 'yes'));
+  },
+  'guess-undo'() {
+    apply((g) => E.unmarkGuess(g));
   },
   next() {
     ctx.audio?.stop();
@@ -440,6 +495,43 @@ const actions = {
   },
 };
 
+function saveProfiles() {
+  store.write('profiles', ctx.profiles);
+}
+// Profil einem Team geben (ein Profil gehoert immer nur zu einem Team).
+function useProfile(id) {
+  const p = ctx.profiles.find((x) => x.id === id);
+  const team = ctx.setup.teams[ctx.ui.profileFor];
+  if (!p || !team) return;
+  for (const t of ctx.setup.teams) if (t.profileId === id) delete t.profileId;
+  team.profileId = id;
+  team.name = p.name;
+  saveSetup();
+  ctx.ui.sheet = null;
+}
+// Foto quadratisch zuschneiden und verkleinern (192 px, JPEG), damit es klein gespeichert wird.
+function readPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const S = 192;
+      const c = document.createElement('canvas');
+      c.width = S;
+      c.height = S;
+      const k = Math.min(img.naturalWidth, img.naturalHeight);
+      c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, S, S);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Foto lässt sich nicht lesen'));
+    };
+    img.src = url;
+  });
+}
+
 function autoTarget() {
   if (!ctx.setup.targetTouched) ctx.setup.target = ctx.setup.teams.length >= 5 ? 7 : 10;
 }
@@ -459,9 +551,23 @@ root.addEventListener('click', async (ev) => {
 root.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.input === 'team-name') {
-    ctx.setup.teams[Number(el.dataset.i)].name = el.value;
+    const t = ctx.setup.teams[Number(el.dataset.i)];
+    t.name = el.value;
     saveSetup();
   }
+  if (el.dataset.input === 'profile-name') ctx.ui.newName = el.value;
+});
+
+root.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.input !== 'photo' || !el.files?.[0]) return;
+  readPhoto(el.files[0]).then(
+    (url) => {
+      ctx.ui.newPhoto = url;
+      render();
+    },
+    (e) => toast(e.message),
+  );
 });
 
 document.addEventListener('keydown', (ev) => {
@@ -508,6 +614,29 @@ enableDrag(root, {
   drop(slot) {
     ctx.dragging = false;
     if (slot !== null && ctx.game?.phase === 'listen') apply((g) => E.place(g, slot, songMap));
+    render();
+  },
+});
+// Sitzordnung: Reihe an der Kopfzeile an eine andere Kante ziehen. Gilt auch fuers naechste Spiel.
+enableSeatDrag(root, {
+  start() {
+    ctx.dragging = true;
+  },
+  drop(d) {
+    ctx.dragging = false;
+    const g = ctx.game;
+    if (d && g?.table) {
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const n = g.players.length;
+      const seats = validSeats(g.seats, n) ? g.seats.map((x) => ({ ...x })) : seatsFromLayout(tableLayout(n, W, H, { seats: g.seats }), W, H);
+      const e = nearestEdge(d.x, d.y, W, H);
+      seats[d.i] = { e, t: seatT(e, d.x, d.y, W, H) };
+      g.seats = seats;
+      ctx.setup.seats = seats;
+      saveSetup();
+      saveGame();
+    }
     render();
   },
 });

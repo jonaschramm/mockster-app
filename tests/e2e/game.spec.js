@@ -49,7 +49,7 @@ async function playToEnd(page, { mistakeEvery = 3, challenge = true, maxSteps = 
       }
       await page.locator('[data-action="reveal"]').click();
     } else if (g.phase === 'reveal' || g.phase === 'over') {
-      const guess = page.locator(`[data-action="guess"][data-v="${step % 2 ? 'yes' : 'no'}"]`);
+      const guess = page.locator(step % 2 ? '[data-action="guess"][data-p], [data-action="guess"][data-v="yes"]' : '[data-action="guess"][data-v="no"]').first();
       if (await guess.count()) await guess.click();
       const nx = page.locator('[data-action="next"], [data-action="results"]');
       await nx.click();
@@ -263,7 +263,7 @@ for (const teams of ['Nord,Sued', 'A,B,C', 'A,B,C,D', 'A,B,C,D,E,F', 'A,B,C,D,E,
       await expect(page.locator('.zone.turn :is(.new,.ghost) .y')).toHaveText(String(song.year));
       await expect(page.locator('.track strong')).toHaveText(song.title);
       await expect(page.locator('.track span')).toHaveText(song.artist);
-      await page.locator('[data-action="guess"][data-v="yes"]').click();
+      await page.locator('.zone.turn [data-action="guess"][data-p]').click();
       await page.locator('[data-action="next"], [data-action="results"]').click();
       if (await page.locator('[data-action="again"]').count()) break;
     }
@@ -338,3 +338,64 @@ for (const [width, height] of [[1024, 768], [1180, 820], [1376, 1032]]) {
     }
   });
 }
+
+test('Profile mit Foto, Joker fuer jedes Team, Reihe verschieben', async ({ page }, info) => {
+  test.skip(info.project.name !== 'ipad', 'nur iPad');
+  const errors = watchErrors(page);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.goto('./?test&seed=3&teams=A,B');
+  await page.locator('[data-action="new"]').click();
+  // Profil anlegen: Name und Foto
+  await page.locator('[data-action="profiles"][data-i="0"]').click();
+  await page.locator('[data-input="profile-name"]').fill('Jona');
+  await page.locator('[data-input="photo"]').setInputFiles({ name: 'f.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('.photo-pick img')).toBeVisible();
+  await page.locator('[data-action="profile-save"]').click();
+  await expect(page.locator('[data-input="team-name"][data-i="0"]')).toHaveValue('Jona');
+  await expect(page.locator('[data-action="profiles"][data-i="0"] img')).toBeVisible();
+  // gespeichert: nach Neuladen in der Liste
+  await page.reload();
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="profiles"][data-i="1"]').click();
+  await expect(page.locator('.profile-row', { hasText: 'Jona' })).toBeVisible();
+  await page.locator('.sheet [data-action="close-sheet"]').click();
+  await page.locator('[data-action="profiles"][data-i="0"]').click();
+  await page.locator('.profile-row', { hasText: 'Jona' }).locator('[data-action="profile-use"]').click();
+
+  await page.locator('[data-action="start"]').click();
+  await expect(page.locator('.zone[data-zone="0"] .avatar.on img')).toBeVisible();
+  await expect(page.locator('.zone[data-zone="1"] .avatar.icon')).toBeVisible();
+  await expect(page.locator('.zone[data-zone="1"] .avatar.on')).toHaveCount(0);
+
+  // Karte setzen, aufdecken: Team B hat zuerst erraten
+  await dragTo(page, 0);
+  const reveal = page.locator('[data-action="reveal"]');
+  if (await reveal.count()) await reveal.click();
+  const before = (await state(page)).game.players.map((p) => p.jokers);
+  await page.locator('.zone[data-zone="1"] [data-action="guess"][data-p]').click();
+  let s = (await state(page)).game;
+  expect(s.players[1].jokers).toBe(Math.min(5, before[1] + 1));
+  expect(s.current.guessedBy).toBe(s.players[1].id);
+  await expect(page.locator('.zone[data-zone="0"] [data-action="guess"]')).toHaveCount(0);
+  await page.locator('.zone[data-zone="1"] [data-action="guess-undo"]').click();
+  expect((await state(page)).game.players[1].jokers).toBe(before[1]);
+
+  // Reihe von Team B (oben) an die linke Kante ziehen
+  const head = await page.locator('.zone[data-zone="1"] .zone-head b').boundingBox();
+  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(40, 520, { steps: 10 });
+  await page.mouse.up();
+  s = (await state(page)).game;
+  expect(s.seats[1].e).toBe(1);
+  await expect(page.locator('.zone[data-zone="1"]')).toHaveAttribute('style', /--a:90deg/);
+
+  // Profil loeschen
+  await page.goto('./?test&seed=3&teams=A,B');
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="profiles"][data-i="0"]').click();
+  await page.locator('.profile-row', { hasText: 'Jona' }).locator('[data-action="profile-delete-ask"]').click();
+  await page.locator('[data-action="profile-delete"]').click();
+  await expect(page.locator('.profile-row', { hasText: 'Jona' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

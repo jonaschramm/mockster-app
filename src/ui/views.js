@@ -7,6 +7,13 @@ export const TEAM_COLORS = ['#1e6b4f', '#2f5d8a', '#7a3b69', '#b3261e', '#2d7a78
 const MAX_TEAMS = 10;
 
 export const color = (i) => TEAM_COLORS[i % TEAM_COLORS.length];
+// Profilbild oder, ohne Foto, ein Personen-Symbol in der Teamfarbe. cls "on": leuchtet (Team am Zug).
+const PERSON = raw('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2" fill="currentColor"/><path d="M3.8 21.5c1.1-4.6 4.4-7.2 8.2-7.2s7.1 2.6 8.2 7.2z" fill="currentColor"/></svg>');
+export const photoOf = (ctx, id) => (id && ctx.profiles?.find((p) => p.id === id)?.photo) || null;
+export const avatar = (i, photo, cls = '') =>
+  photo
+    ? html`<span class="avatar ${cls}" style="--team:${color(i)}"><img src="${photo}" alt="" draggable="false" /></span>`
+    : html`<span class="avatar icon ${cls}" style="--team:${color(i)}" aria-hidden="true">${PERSON}</span>`;
 export const swatch = (i) => html`<span class="swatch" style="background:${color(i)}" aria-hidden="true"></span>`;
 export const jokers = (n, max) =>
   html`<span class="jokers" aria-label="${n} Joker">${Array.from({ length: max }, (_, i) => html`<i class="${i < n ? '' : 'off'}"></i>`)}</span>`;
@@ -31,10 +38,10 @@ export function rulesBody() {
       <li>Ein Song läuft. Das Team am Zug ordnet ihn in seine eigene Zeitleiste ein: davor, dazwischen oder danach.</li>
       <li>Richtig eingeordnet: Die Karte bleibt. Falsch: Die Karte ist weg.</li>
       <li>Einspruch: Andere Teams können für 1 Joker eine andere Lücke wählen. Liegt das Team am Zug falsch und der Einspruch richtig, bekommt das einsprechende Team die Karte.</li>
-      <li>Joker: Jedes Team startet mit 2, höchstens 5. Titel und Interpret richtig genannt: +1 Joker. Für 1 Joker kann das Team am Zug einen Song überspringen.</li>
+      <li>Joker: Jedes Team startet mit 2, höchstens 5. Alle dürfen raten: Wer Titel und Interpret zuerst richtig nennt, tippt in seiner Reihe auf „Erraten“ und bekommt 1 Joker (einstellbar: nur das Team am Zug). Für 1 Joker kann das Team am Zug einen Song überspringen.</li>
       <li>Gleiches Jahr zählt auf beiden Seiten als richtig.</li>
       <li>Erreicht ein Team das Ziel, wird die Runde zu Ende gespielt. Es gewinnt, wer dann die meisten Karten hat, bei Gleichstand mehr Joker.</li>
-      <li>Tischmodus (iPad): Das Gerät liegt in der Mitte, jedes Team hat seine Reihe an seiner Kante. Das Team am Zug zieht die verdeckte Karte aus der Mitte in seine Reihe, Loslassen legt sie fest. Einspruch tippt man in der eigenen Reihe an.</li>
+      <li>Tischmodus (iPad): Das Gerät liegt in der Mitte, jedes Team hat seine Reihe an seiner Kante. Das Team am Zug zieht die verdeckte Karte aus der Mitte in seine Reihe, Loslassen legt sie fest. Einspruch tippt man in der eigenen Reihe an. Jede Reihe lässt sich an ihrer Kopfzeile an eine andere Kante ziehen, damit alle ihre Karten vor sich haben.</li>
     </ol>
   </div>`;
 }
@@ -76,7 +83,7 @@ export function setup(ctx) {
       <div class="stack team-list ${n > 5 ? 'two' : ''}">
         ${s.teams.map(
           (t, i) => html`<div class="team-row">
-            ${swatch(i)}
+            <button class="avatar-btn" data-action="profiles" data-i="${i}" aria-label="Profil für Team ${i + 1} wählen">${avatar(i, photoOf(ctx, t.profileId))}</button>
             <input class="field" data-input="team-name" data-i="${i}" value="${t.name}" maxlength="20" aria-label="Name Team ${i + 1}" autocomplete="off" />
             <button class="icon-btn" data-action="team-remove" data-i="${i}" aria-label="Team ${i + 1} entfernen" ${n <= 1 ? 'disabled' : ''}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
@@ -94,7 +101,8 @@ export function setup(ctx) {
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>
           </div>
           ${s.table
-            ? html`<p class="note">Team 1 unten, dann im Uhrzeigersinn.</p>${ctx.seatMap}`
+            ? html`<p class="note">${s.seats ? 'Eigene Sitzordnung.' : 'Team 1 unten, dann im Uhrzeigersinn.'} Im Spiel jede Reihe an ihrer Kopfzeile an eine andere Kante ziehen, auch übers Eck.</p>${ctx.seatMap}
+              ${s.seats ? html`<button class="link" data-action="seats-auto">Sitzordnung automatisch</button>` : ''}`
             : html`<p class="note">Für ein Gerät, das flach in der Mitte des Tisches liegt.</p>`}
         </section>`
       : ''}
@@ -135,6 +143,9 @@ export function setup(ctx) {
           </div>
           <div class="row"><span class="spacer">Einspruch</span>
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="challenges" data-v="${v}" aria-pressed="${s.challenges === v}">${l}</button>`)}</div>
+          </div>
+          <div class="row"><span class="spacer">Joker fürs Raten</span>
+            <div class="seg" style="width:240px">${[[true, 'Alle raten'], [false, 'Team am Zug']].map(([v, l]) => html`<button data-action="guess-all" data-v="${v}" aria-pressed="${(s.guessAll !== false) === v}">${l}</button>`)}</div>
           </div>
           <div class="row"><span class="spacer">Runde zu Ende spielen</span>
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="finish" data-v="${v}" aria-pressed="${s.finishRound === v}">${l}</button>`)}</div>
@@ -200,13 +211,35 @@ function spotifyBox(ctx, spt) {
   </div>`;
 }
 
+// Joker fuers Raten: alle duerfen raten (Einstellung guessAll) oder nur das Team am Zug.
+function guessPanel(g, p) {
+  const cur = g.current;
+  if (cur.guessed !== null && cur.guessed !== undefined) {
+    const who = g.players.find((x) => x.id === cur.guessedBy);
+    return html`<p class="note">${who ? (cur.guessJoker ? `${who.name} bekommt einen Joker.` : `${who.name} hat erraten, Joker sind voll.`) : 'Kein Joker.'}
+      <button class="link" data-action="guess-undo">Ändern</button></p>`;
+  }
+  if (g.settings.guessAll !== false && g.players.length > 1) {
+    return html`<div class="panel">
+      <p class="small" style="margin:0 0 8px">Wer hat Titel und Interpret zuerst genannt? Bekommt 1 Joker.</p>
+      <div class="chips">${g.players.map((x) => html`<button class="chip" data-action="guess" data-p="${x.id}">${x.name}</button>`)}<button class="chip" data-action="guess" data-v="no">Niemand</button></div>
+    </div>`;
+  }
+  return html`<div class="panel guess">
+    <p>Hat ${p.name} Titel und Interpret genannt? Die anderen Teams entscheiden.</p>
+    <button class="btn" data-action="guess" data-v="no">Nein</button>
+    <button class="btn" data-action="guess" data-v="yes">Ja, +1 Joker</button>
+  </div>`;
+}
+
 // ---------- Spiel ----------
-function scores(game) {
+function scores(ctx) {
+  const game = ctx.game;
   const many = game.players.length > 4;
   return html`<div class="scores ${many ? 'many' : ''}" role="list">
     ${game.players.map(
       (p, i) => html`<div class="score ${i === game.turn && game.phase !== 'over' ? 'active' : ''}" role="listitem" aria-label="${p.name}: ${p.timeline.length} Karten, ${p.jokers} Joker">
-        <div class="name">${swatch(i)}<span>${p.name}</span></div>
+        <div class="name">${avatar(i, photoOf(ctx, game.avatars?.[i]), i === game.turn && game.phase !== 'over' ? 'on' : '')}<span>${p.name}</span></div>
         <div class="row" style="gap:5px"><span class="count num">${p.timeline.length}</span><span class="muted small of">/ ${game.settings.target}</span>
         <span class="spacer"></span>${jokers(p.jokers, game.settings.maxJokers)}</div>
         ${p.lives != null ? html`<div class="muted small">${p.lives} Leben</div>` : ''}
@@ -309,7 +342,7 @@ export function game(ctx) {
 
   return html`${bar(menu)}
     ${g.finalRound && g.phase !== 'over' ? html`<div class="banner">Letzte Runde. Ein Team hat das Ziel erreicht.</div>` : ''}
-    ${scores(g)}
+    ${scores(ctx)}
     <main class="play">${body}</main>`;
 }
 
@@ -376,13 +409,7 @@ function revealView(ctx) {
       </div>
     </div>
     ${verdict}
-    ${guessed === null || guessed === undefined
-      ? html`<div class="panel guess">
-          <p>Hat ${p.name} Titel und Interpret genannt? Die anderen Teams entscheiden.</p>
-          <button class="btn" data-action="guess" data-v="no">Nein</button>
-          <button class="btn" data-action="guess" data-v="yes">Ja, +1 Joker</button>
-        </div>`
-      : html`<p class="note">${guessed ? `${p.name} bekommt einen Joker.` : 'Kein Joker.'}</p>`}
+    ${guessPanel(g, p)}
     <div class="footer-actions">
       ${isOver
         ? html`<button class="btn primary block" data-action="results">Ergebnis</button>`
@@ -438,10 +465,40 @@ export function sheet(ctx) {
   let inner;
   if (ctx.ui.sheet === 'rules') {
     inner = html`<h2 style="margin-bottom:12px">Regeln</h2>${rulesBody()}`;
+  } else if (ctx.ui.sheet === 'profiles') {
+    const i = ctx.ui.profileFor;
+    const team = ctx.setup.teams[i];
+    const list = ctx.profiles || [];
+    inner = html`<h2 style="margin-bottom:12px">Profil für ${team?.name || `Team ${i + 1}`}</h2>
+      <div class="stack">
+        ${list.length
+          ? list.map(
+              (p) => html`<div class="profile-row">
+                ${avatar(i, p.photo)}<b class="spacer">${p.name}</b>
+                ${ctx.ui.confirmDelete === p.id
+                  ? html`<button class="chip" data-action="profile-delete" data-id="${p.id}">Wirklich löschen</button>`
+                  : html`<button class="chip" data-action="profile-delete-ask" data-id="${p.id}">Löschen</button>`}
+                <button class="chip" data-action="profile-use" data-id="${p.id}" aria-pressed="${team?.profileId === p.id}">Wählen</button>
+              </div>`,
+            )
+          : html`<p class="note" style="margin:0">Noch keine Profile. Profile bleiben auf diesem Gerät gespeichert.</p>`}
+        <div class="panel" style="margin:6px 0 0">
+          <span class="eyebrow">Neues Profil</span>
+          <div class="profile-row" style="margin-top:10px">
+            <label class="avatar-btn photo-pick" aria-label="Foto wählen">${avatar(i, ctx.ui.newPhoto, 'big')}<input type="file" accept="image/*" data-input="photo" hidden /></label>
+            <input class="field" data-input="profile-name" placeholder="Name" maxlength="20" value="${ctx.ui.newName || ''}" autocomplete="off" />
+          </div>
+          <p class="note">Auf den Kreis tippen, um ein Foto zu wählen oder aufzunehmen.</p>
+          <button class="btn primary block" data-action="profile-save">Speichern und wählen</button>
+        </div>
+        ${team?.profileId ? html`<button class="btn block" data-action="profile-clear">Ohne Profil</button>` : ''}
+      </div>`;
   } else if (ctx.ui.sheet === 'menu') {
     inner = html`<h2 style="margin-bottom:12px">Menü</h2>
       <div class="stack">
         <button class="btn block" data-action="rules">Regeln</button>
+        ${ctx.game?.table ? html`<p class="note" style="margin:0">Sitzordnung: Reihe an ihrer Kopfzeile an die Kante ziehen, an der das Team sitzt.</p>` : ''}
+        ${ctx.game?.seats ? html`<button class="btn block" data-action="seats-auto">Sitzordnung automatisch</button>` : ''}
         ${ctx.ui.confirmQuit
           ? html`<button class="btn primary block" data-action="quit">Wirklich beenden</button>`
           : html`<button class="btn block" data-action="quit-ask">Spiel beenden</button>`}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tableLayout, corners, dirs, rowLayout, gapCenters, insertIndex, minRow } from '../../src/ui/table.js';
+import { tableLayout, corners, dirs, rowLayout, gapCenters, insertIndex, minRow, seatsFromLayout } from '../../src/ui/table.js';
 
 // Trennen sich zwei gedrehte Rechtecke? (Trennachsen-Test)
 function separated(A, B) {
@@ -68,5 +68,29 @@ describe('Kartenreihe', () => {
     const g = gapCenters(l, 100, 800);
     expect(g).toHaveLength(5);
     g.forEach((x, i) => expect(insertIndex(l, 100, x)).toBe(i));
+  });
+});
+
+describe('Eigene Sitzordnung', () => {
+  it('zwei Teams uebers Eck: unten und links, ohne Ueberlappung', () => {
+    const L = tableLayout(2, 1376, 1032, { seats: [{ e: 0, t: 0.5 }, { e: 1, t: 0.5 }] });
+    expect(L.zones.map((z) => z.deg)).toEqual([0, 90]);
+    expect(L.zones[0].w).toBeGreaterThan(800);
+    const [b, l] = L.zones;
+    expect(b.x - b.w / 2).toBeGreaterThan(l.x + l.h / 2);
+    expect(L.center.size).toBeGreaterThanOrEqual(210);
+  });
+  it('Reihenfolge an einer Kante folgt t, Anordnung laesst sich zurueckgewinnen', () => {
+    const W = 1376, H = 1032;
+    const seats = [{ e: 0, t: 0.8 }, { e: 0, t: 0.2 }, { e: 2, t: 0.5 }];
+    const L = tableLayout(3, W, H, { seats });
+    expect(L.zones[1].x).toBeGreaterThan(L.zones[0].x); // t klein = rechts unten
+    expect(seatsFromLayout(L, W, H).map((s) => s.e)).toEqual([0, 0, 2]);
+  });
+  it('unpassende Sitzordnung faellt auf automatisch zurueck', () => {
+    const seats = Array.from({ length: 10 }, (_, i) => ({ e: 0, t: i / 10 }));
+    const L = tableLayout(10, 1024, 768, { seats });
+    expect(L).not.toBeNull();
+    expect(new Set(L.zones.map((z) => z.deg)).size).toBeGreaterThan(1);
   });
 });

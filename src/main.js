@@ -484,7 +484,10 @@ const actions = {
     ctx.setup.sound = el.dataset.v;
     ctx.audio = null;
     saveSetup();
-    if (el.dataset.v === 'spotify') refreshSpotify().then(render);
+    if (el.dataset.v === 'spotify') {
+      ctx.ui.sheet = 'spotify';
+      refreshSpotify().then(render);
+    }
   },
   'sp-login'() {
     saveSetup();

@@ -93,12 +93,18 @@ export const MODES = [
 export function setup(ctx) {
   const s = ctx.setup;
   const n = s.teams.length;
-  return html`${bar(html`<button class="link" data-action="home">Zurück</button>`)}
-  <main class="setup-cols">
-   <div class="col">
-    <section class="block" style="border-top:0;padding-top:0">
-      <span class="eyebrow">Teams (${n})</span>
-      <div class="stack team-list ${n > 5 ? 'two' : ''}">
+  const mode = MODES.find(([v]) => v === (s.mode || 'classic'));
+  const coop = s.mode === 'coop';
+  const short = ctx.poolSize < (coop ? 1 : n) * s.target + 10;
+  const free = (ctx.profiles || []).filter((p) => !s.teams.some((t) => t.profileId === p.id));
+  const decades = s.decades.length === DECADES.length ? 'alle' : s.decades.map((d) => (d === DECADES[0] ? 'bis 50er' : String(d).slice(2) + 'er')).join(', ');
+  const pane = (title, side, body, cls = '') =>
+    html`<section class="pane ${cls}"><header class="pane-h"><h2>${title}</h2>${side}</header>${body}</section>`;
+
+  const teams = pane(
+    'Teams',
+    html`<span class="muted small">${n} · Kreis antippen: Profil mit Foto</span>`,
+    html`<div class="stack team-list ${n > 5 ? 'two' : ''}">
         ${s.teams.map(
           (t, i) => html`<div class="team-row">
             <button class="avatar-btn" data-action="profiles" data-i="${i}" aria-label="Profil mit Foto für Team ${i + 1}">${avatar(i, photoOf(ctx, t.profileId))}${photoOf(ctx, t.profileId) ? '' : CAMERA}</button>
@@ -110,49 +116,47 @@ export function setup(ctx) {
         )}
       </div>
       <button class="btn block add-team" data-action="team-add" ${n >= MAX_TEAMS ? 'disabled' : ''}>Team hinzufügen</button>
-      <p class="note">Auf den Kreis tippen: Profil mit Foto anlegen oder wählen. Profile bleiben auf diesem Gerät gespeichert.</p>
-      ${(() => {
-        const free = (ctx.profiles || []).filter((p) => !s.teams.some((t) => t.profileId === p.id));
-        return free.length && n < MAX_TEAMS
-          ? html`<div class="chips saved-profiles"><span class="small muted">Dazunehmen:</span>${free.map(
-              (p) => html`<button class="chip with-avatar" data-action="profile-add" data-id="${p.id}">${avatar(n, p.photo)}${p.name}</button>`,
-            )}</div>`
-          : '';
-      })()}
-      ${s.mode === 'coop' ? html`<p class="note">Gemeinsam: alle spielen zusammen an einer Reihe.</p>` : n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
-    </section>
+      ${free.length && n < MAX_TEAMS
+        ? html`<div class="chips saved-profiles"><span class="small muted">Dazunehmen:</span>${free.map(
+            (p) => html`<button class="chip with-avatar" data-action="profile-add" data-id="${p.id}">${avatar(n, p.photo)}${p.name}</button>`,
+          )}</div>`
+        : ''}
+      ${coop ? html`<p class="note">Gemeinsam: alle spielen zusammen an einer Reihe.</p>` : n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}`,
+    'pane-teams',
+  );
 
-    ${ctx.wide
-      ? html`<section class="block">
-          <div class="row"><span class="spacer">Tischmodus</span>
-            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>
-          </div>
-          ${s.table
-            ? html`<p class="note">${s.seats ? 'Eigene Sitzordnung.' : 'Team 1 unten, dann im Uhrzeigersinn.'} Im Spiel jede Reihe an ihrer Kopfzeile an eine andere Kante ziehen, auch übers Eck.</p>${ctx.seatMap}
+  const table = ctx.wide
+    ? pane(
+        'Tisch',
+        html`<div class="seg small-seg" role="group" aria-label="Tischmodus">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>`,
+        s.table
+          ? html`<p class="note first">${s.seats ? 'Eigene Sitzordnung.' : 'Team 1 unten, dann im Uhrzeigersinn.'} Im Spiel jede Reihe an ihrer Kopfzeile verschieben.</p>${ctx.seatMap}
               ${s.seats ? html`<button class="link" data-action="seats-auto">Sitzordnung automatisch</button>` : ''}`
-            : html`<p class="note">Für ein Gerät, das flach in der Mitte des Tisches liegt.</p>`}
-        </section>`
-      : ''}
-   </div>
-   <div class="col">
-    <section class="block first">
-      <span class="eyebrow">Spielmodus</span>
-      <div class="seg" role="group" aria-label="Spielmodus">
-        ${MODES.map(([v, l]) => html`<button data-action="mode" data-v="${v}" aria-pressed="${(s.mode || 'classic') === v}">${l}</button>`)}
-      </div>
-      <p class="note">${MODES.find(([v]) => v === (s.mode || 'classic'))[2]}</p>
-    </section>
+          : html`<p class="note first">Für ein Gerät, das flach in der Mitte des Tisches liegt.</p>`,
+        'pane-table',
+      )
+    : '';
 
-    <section class="block">
-      <span class="eyebrow">Ziel: Karten ${s.mode === 'coop' ? 'gemeinsam' : 'pro Team'} · etwa ${estimateMinutes(s.mode === 'coop' ? 1 : n, s.target)} Minuten</span>
-      <div class="seg" role="group" aria-label="Ziel">
-        ${[5, 7, 10, 15].map((v) => html`<button data-action="target" data-v="${v}" aria-pressed="${s.target === v}">${v}</button>`)}
+  const game = pane(
+    'Spiel',
+    '',
+    html`<div class="seg" role="group" aria-label="Spielmodus">
+        ${MODES.map(([v, l]) => html`<button data-action="mode" data-v="${v}" aria-pressed="${mode[0] === v}">${l}</button>`)}
       </div>
-    </section>
+      <p class="note">${mode[2]}</p>
+      <div class="pane-line">
+        <span>Ziel<span class="muted small sub">Karten ${coop ? 'gemeinsam' : 'pro Team'}, etwa ${estimateMinutes(coop ? 1 : n, s.target)} Min.</span></span>
+        <div class="seg target" role="group" aria-label="Ziel">
+          ${[5, 7, 10, 15].map((v) => html`<button data-action="target" data-v="${v}" aria-pressed="${s.target === v}">${v}</button>`)}
+        </div>
+      </div>`,
+    'pane-game',
+  );
 
-    <section class="block">
-      <span class="eyebrow">Musik</span>
-      <div class="seg" role="group" aria-label="Sprache">
+  const music = pane(
+    'Musik',
+    html`<span class="small ${short ? 'warn-ink' : 'muted'}">${ctx.poolSize} Songs${short ? ', evtl. zu wenige' : ''}</span>`,
+    html`<div class="seg" role="group" aria-label="Sprache">
         ${[['all', 'Alle'], ['de', 'Deutsch'], ['intl', 'International']].map(
           ([v, l]) => html`<button data-action="lang" data-v="${v}" aria-pressed="${s.lang === v}">${l}</button>`,
         )}
@@ -165,43 +169,38 @@ export function setup(ctx) {
           return html`<button class="chip" data-action="genre" data-v="${g}" aria-pressed="${on}" ${!c && !on ? 'disabled' : ''}>${l} <span class="cnt">${c}</span></button>`;
         })}
       </div>
-      <p class="note ${ctx.poolSize < n * s.target + 10 ? 'warn' : ''}">${ctx.poolSize} Songs im Stapel${ctx.poolSize < n * s.target + 10 ? '. Das reicht evtl. nicht bis zum Ziel.' : '.'}</p>
       <div class="more">
-        <button class="link" data-action="sheet" data-v="decades">Jahrzehnte: ${s.decades.length === DECADES.length ? 'alle' : s.decades.map((d) => (d === DECADES[0] ? 'bis 50er' : String(d).slice(2) + 'er')).join(', ')}</button>
+        <button class="link" data-action="sheet" data-v="decades">Jahrzehnte: ${decades}</button>
         <button class="link" data-action="sheet" data-v="settings">Regeln anpassen</button>
-      </div>
-    </section>
+      </div>`,
+    'pane-music',
+  );
 
-    ${ctx.test ? '' : soundSection(ctx)}
+  const summary = [coop ? 'Alle zusammen' : `${n} ${n === 1 ? 'Team' : 'Teams'}`, mode[1], `Ziel ${s.target}`, `${ctx.poolSize} Songs`].join(' · ');
 
-    <div class="footer-actions">
-      <button class="btn primary block" data-action="start" ${ctx.canStart ? '' : 'disabled'}>Spiel starten</button>
-    </div>
-   </div>
-  </main>`;
+  return html`${bar(html`<button class="link" data-action="home">Zurück</button>`)}
+  <main class="setup-cols">
+    <div class="col">${teams}${table}</div>
+    <div class="col">${game}${music}</div>
+  </main>
+  <footer class="setup-foot">
+    ${ctx.test
+      ? ''
+      : html`<div class="seg sound" role="group" aria-label="Ton">
+          ${[['preview', 'Vorschau'], ['spotify', 'Spotify']].map(([v, l]) => html`<button data-action="sound" data-v="${v}" aria-pressed="${s.sound === v}">${l}</button>`)}
+        </div>`}
+    ${!ctx.test && s.sound === 'spotify'
+      ? html`<button class="link" data-action="sheet" data-v="spotify">${ctx.canStart ? 'Spotify verbunden' : 'Spotify einrichten'}</button>`
+      : ''}
+    <span class="summary small muted">${summary}</span>
+    <button class="btn primary" data-action="start" ${ctx.canStart ? '' : 'disabled'}>Spiel starten</button>
+  </footer>`;
 }
 
 function estimateMinutes(teams, target) {
   // Aus der Bot-Simulation: ~1,0 Züge pro Karte und Team, ~55 s pro Zug.
   const turns = Math.max(1, teams) * target * 1.03;
   return Math.max(5, Math.round((turns * 55) / 60 / 5) * 5);
-}
-
-function soundSection(ctx) {
-  const s = ctx.setup;
-  const spt = ctx.spotify;
-  return html`<section class="block">
-    <span class="eyebrow">Ton</span>
-    <div class="stack sounds">
-      <button class="option" data-action="sound" data-v="preview" aria-pressed="${s.sound === 'preview'}">
-        <span class="dot"></span><span><b>Vorschau</b><span class="muted small">30 Sekunden pro Song, ohne Konto. Läuft überall.</span></span>
-      </button>
-      <button class="option" data-action="sound" data-v="spotify" aria-pressed="${s.sound === 'spotify'}">
-        <span class="dot"></span><span><b>Spotify</b><span class="muted small">Ganze Songs. Braucht Spotify Premium.</span></span>
-      </button>
-      ${s.sound === 'spotify' ? spotifyBox(ctx, spt) : ''}
-    </div>
-  </section>`;
 }
 
 function spotifyBox(ctx, spt) {
@@ -491,13 +490,16 @@ export function sheet(ctx) {
   const s = ctx.setup;
   if (ctx.ui.sheet === 'rules') {
     inner = html`<h2 style="margin-bottom:12px">Regeln</h2>${rulesBody()}`;
+  } else if (ctx.ui.sheet === 'spotify') {
+    inner = html`<h2 style="margin-bottom:12px">Spotify</h2>
+      <p class="note first">Ganze Songs statt 30 Sekunden. Braucht Spotify Premium.</p>
+      ${spotifyBox(ctx, ctx.spotify)}`;
   } else if (ctx.ui.sheet === 'decades') {
     inner = html`<h2 style="margin-bottom:12px">Jahrzehnte</h2>
       <div class="chips">
           ${DECADES.map((d) => html`<button class="chip" data-action="decade" data-v="${d}" aria-pressed="${s.decades.includes(d)}">${d === DECADES[0] ? 'bis 50er' : String(d).slice(2) + 'er'}</button>`)}
         </div>
-      <p class="note">${ctx.poolSize} Songs im Stapel.</p>
-      <button class="btn primary block" data-action="close-sheet">Fertig</button>`;
+      <p class="note">${ctx.poolSize} Songs im Stapel.</p>`;
   } else if (ctx.ui.sheet === 'settings') {
     inner = html`<h2 style="margin-bottom:12px">Regeln anpassen</h2>
         <div class="stack">
@@ -513,8 +515,7 @@ export function sheet(ctx) {
           <div class="row"><span class="spacer">Runde zu Ende spielen</span>
             <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="finish" data-v="${v}" aria-pressed="${s.finishRound === v}">${l}</button>`)}</div>
           </div>
-        </div>
-      <button class="btn primary block" style="margin-top:16px" data-action="close-sheet">Fertig</button>`;
+        </div>`;
   } else if (ctx.ui.sheet === 'profiles') {
     const i = ctx.ui.profileFor;
     const team = ctx.setup.teams[i];

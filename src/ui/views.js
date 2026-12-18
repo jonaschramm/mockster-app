@@ -14,6 +14,7 @@ export const avatar = (i, photo, cls = '') =>
   photo
     ? html`<span class="avatar ${cls}" style="--team:${color(i)}"><img src="${photo}" alt="" draggable="false" /></span>`
     : html`<span class="avatar icon ${cls}" style="--team:${color(i)}" aria-hidden="true">${PERSON}</span>`;
+const CAMERA = raw('<span class="cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>');
 export const swatch = (i) => html`<span class="swatch" style="background:${color(i)}" aria-hidden="true"></span>`;
 export const jokers = (n, max) =>
   html`<span class="jokers" aria-label="${n} Joker">${Array.from({ length: max }, (_, i) => html`<i class="${i < n ? '' : 'off'}"></i>`)}</span>`;
@@ -83,7 +84,7 @@ export function setup(ctx) {
       <div class="stack team-list ${n > 5 ? 'two' : ''}">
         ${s.teams.map(
           (t, i) => html`<div class="team-row">
-            <button class="avatar-btn" data-action="profiles" data-i="${i}" aria-label="Profil für Team ${i + 1} wählen">${avatar(i, photoOf(ctx, t.profileId))}</button>
+            <button class="avatar-btn" data-action="profiles" data-i="${i}" aria-label="Profil mit Foto für Team ${i + 1}">${avatar(i, photoOf(ctx, t.profileId))}${photoOf(ctx, t.profileId) ? '' : CAMERA}</button>
             <input class="field" data-input="team-name" data-i="${i}" value="${t.name}" maxlength="20" aria-label="Name Team ${i + 1}" autocomplete="off" />
             <button class="icon-btn" data-action="team-remove" data-i="${i}" aria-label="Team ${i + 1} entfernen" ${n <= 1 ? 'disabled' : ''}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
@@ -92,6 +93,15 @@ export function setup(ctx) {
         )}
       </div>
       <button class="btn block add-team" data-action="team-add" ${n >= MAX_TEAMS ? 'disabled' : ''}>Team hinzufügen</button>
+      <p class="note">Auf den Kreis tippen: Profil mit Foto anlegen oder wählen. Profile bleiben auf diesem Gerät gespeichert.</p>
+      ${(() => {
+        const free = (ctx.profiles || []).filter((p) => !s.teams.some((t) => t.profileId === p.id));
+        return free.length && n < MAX_TEAMS
+          ? html`<div class="chips saved-profiles"><span class="small muted">Dazunehmen:</span>${free.map(
+              (p) => html`<button class="chip with-avatar" data-action="profile-add" data-id="${p.id}">${avatar(n, p.photo)}${p.name}</button>`,
+            )}</div>`
+          : '';
+      })()}
       ${n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
     </section>
 

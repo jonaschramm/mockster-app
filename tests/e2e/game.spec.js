@@ -359,6 +359,10 @@ test('Profile mit Foto, Joker fuer jedes Team, Reihe verschieben', async ({ page
   await page.locator('[data-action="profiles"][data-i="1"]').click();
   await expect(page.locator('.profile-row', { hasText: 'Jona' })).toBeVisible();
   await page.locator('.sheet [data-action="close-sheet"]').click();
+  // gespeichertes Profil als neues Team dazunehmen, dann wieder entfernen
+  await page.locator('[data-action="profile-add"]', { hasText: 'Jona' }).click();
+  await expect(page.locator('[data-input="team-name"][data-i="2"]')).toHaveValue('Jona');
+  await page.locator('[data-action="team-remove"][data-i="2"]').click();
   await page.locator('[data-action="profiles"][data-i="0"]').click();
   await page.locator('.profile-row', { hasText: 'Jona' }).locator('[data-action="profile-use"]').click();
 

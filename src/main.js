@@ -269,6 +269,15 @@ const actions = {
     ctx.ui.newName = '';
     ctx.ui.confirmDelete = null;
   },
+  // Gespeichertes Profil als neues Team dazunehmen
+  'profile-add'(el) {
+    const p = ctx.profiles.find((x) => x.id === el.dataset.id);
+    const t = ctx.setup.teams;
+    if (!p || t.length >= 10) return;
+    t.push({ name: p.name, profileId: p.id });
+    autoTarget();
+    saveSetup();
+  },
   'profile-use'(el) {
     useProfile(el.dataset.id);
   },

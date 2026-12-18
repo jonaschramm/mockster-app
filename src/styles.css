@@ -312,6 +312,15 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
 .score .name .avatar { --s: 24px; }
 .avatar-btn { padding: 0; border: 0; background: none; border-radius: 50%; flex: none; display: inline-grid; cursor: pointer; }
 .profile-row { display: flex; align-items: center; gap: 10px; }
+.avatar-btn { position: relative; }
+.avatar-btn .cam {
+  position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
+}
+.avatar-btn .cam svg { width: 13px; height: 13px; }
+.saved-profiles { align-items: center; margin-top: 8px; }
+.chip.with-avatar { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; }
+.chip.with-avatar .avatar { --s: 24px; }
 .profile-row .avatar { --s: 40px; }
 .profile-row .avatar.big { --s: 64px; }
 .profile-row .field { flex: 1; }

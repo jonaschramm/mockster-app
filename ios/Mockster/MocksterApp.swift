@@ -76,7 +76,7 @@ struct WebView: UIViewRepresentable {
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
         web.allowsBackForwardNavigationGestures = false
-        web.load(URLRequest(url: Self.url))
+        web.load(URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData))
         context.coordinator.reloads = reloads
         return web
     }
@@ -84,7 +84,7 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {
         guard context.coordinator.reloads != reloads else { return }
         context.coordinator.reloads = reloads
-        web.load(URLRequest(url: Self.url))
+        web.load(URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -98,6 +98,17 @@ struct WebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             failed.wrappedValue = false
+            // Nur lesen: welche Version ist geladen? Start mit -info, gibt MOCKSTER_INFO aus und beendet sich.
+            if ProcessInfo.processInfo.arguments.contains("-info") && !selftestRan {
+                selftestRan = true
+                let js = "return JSON.stringify({ script: document.querySelector('script[type=module]')?.src || null, view: document.getElementById('app')?.className, profile: !!document.querySelector('[data-action=profiles], .avatar'), profiles: (JSON.parse(localStorage.getItem('mockster.profiles') || '[]')).length })"
+                webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                    if case .success(let v) = result { print("MOCKSTER_INFO \(v)") } else { print("MOCKSTER_INFO_FEHLER") }
+                    fflush(stdout)
+                    exit(0)
+                }
+                return
+            }
             if ProcessInfo.processInfo.arguments.contains("-selftest") && !selftestRan {
                 selftestRan = true
                 runSelftest(webView)

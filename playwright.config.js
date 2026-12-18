@@ -15,6 +15,8 @@ export default defineConfig({
   projects: [
     { name: 'handy', use: { ...devices['iPhone 13'], browserName: 'chromium', channel: process.env.CI ? undefined : 'chrome' } },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+    // iPad Pro 13" quer, mit Touch: Tischmodus ist standardmaessig an.
+    { name: 'ipad', use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1376, height: 1032 }, browserName: 'chromium', channel: process.env.CI ? undefined : 'chrome' } },
   ],
   webServer: {
     command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,

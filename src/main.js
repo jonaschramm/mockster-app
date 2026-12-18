@@ -11,12 +11,17 @@ import { toString } from './ui/dom.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+// Grosser Bildschirm (iPad, Laptop): Zeitleiste quer, Tischmodus moeglich.
+const WIDE = matchMedia('(min-width: 900px)').matches;
+// Die iPad-App setzt window.mocksterNative, bevor die Seite laedt.
+const NATIVE = !!window.mocksterNative;
 const root = document.getElementById('app');
 const songMap = Object.fromEntries(SONGS.map((s) => [s.id, s]));
 const years = SONGS.map((s) => s.year);
 
 const defaultSetup = () => ({
-  teams: [{ name: 'Team 1' }, { name: 'Team 2' }],
+  teams: [{ name: 'Team 1', side: 0 }, { name: 'Team 2', side: 1 }],
+  table: WIDE && (NATIVE || navigator.maxTouchPoints > 0),
   target: 10,
   targetTouched: false,
   lang: 'all',
@@ -30,6 +35,7 @@ const defaultSetup = () => ({
 
 const ctx = {
   test: TEST,
+  wide: WIDE,
   artFor,
   view: 'home',
   songMap,
@@ -106,9 +112,19 @@ function render() {
     view = ctx.game.phase === 'over' && ctx.ui.results ? V.over(ctx) : V.game(ctx);
   }
   else view = V.home(ctx);
+  root.className = `view-${ctx.view}`;
   root.innerHTML = toString(view) + toString(V.sheet(ctx));
+  document.body.classList.toggle('flip', facing() === 1);
   keepAwake(ctx.view === 'game' && ctx.game?.phase !== 'over' && !ctx.ui.results);
   if (TEST) window.__mockster = { game: ctx.game, songs: songMap, view: ctx.view, audio: ctx.audioStatus };
+}
+
+// Tischmodus: Seite (0 = hier, 1 = gegenueber), zu der der Bildschirm zeigt.
+function facing() {
+  const g = ctx.game;
+  if (ctx.view !== 'game' || !g?.sides || ctx.ui.results) return 0;
+  if (ctx.ui.challenger) return g.sides[g.players.findIndex((p) => p.id === ctx.ui.challenger)] || 0;
+  return g.sides[g.turn] || 0;
 }
 
 // ---------- Ton ----------
@@ -178,6 +194,7 @@ function startGame() {
       lives: names.length === 1 ? 3 : null,
     },
   });
+  ctx.game.sides = s.table && WIDE ? s.teams.map((t, i) => t.side ?? i % 2) : null;
   resetUi();
   ctx.ui.results = false;
   ctx.view = 'game';
@@ -230,7 +247,7 @@ const actions = {
   'team-add'() {
     const t = ctx.setup.teams;
     if (t.length >= 10) return;
-    t.push({ name: `Team ${t.length + 1}` });
+    t.push({ name: `Team ${t.length + 1}`, side: t.length % 2 });
     autoTarget();
     saveSetup();
   },
@@ -261,6 +278,15 @@ const actions = {
   },
   jokers(el) {
     ctx.setup.startJokers = Number(el.dataset.v);
+    saveSetup();
+  },
+  table(el) {
+    ctx.setup.table = el.dataset.v === 'true';
+    saveSetup();
+  },
+  side(el) {
+    const t = ctx.setup.teams[Number(el.dataset.i)];
+    t.side = (t.side ?? Number(el.dataset.i) % 2) ? 0 : 1;
     saveSetup();
   },
   challenges(el) {
@@ -453,6 +479,7 @@ async function boot() {
 
 boot();
 
-if ('serviceWorker' in navigator && import.meta.env.PROD && !TEST) {
+if (TEST) document.body.classList.add('no-anim');
+if ('serviceWorker' in navigator && import.meta.env.PROD && !TEST && !NATIVE) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

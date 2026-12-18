@@ -34,6 +34,7 @@ export function rulesBody() {
       <li>Joker: Jedes Team startet mit 2, höchstens 5. Titel und Interpret richtig genannt: +1 Joker. Für 1 Joker kann das Team am Zug einen Song überspringen.</li>
       <li>Gleiches Jahr zählt auf beiden Seiten als richtig.</li>
       <li>Erreicht ein Team das Ziel, wird die Runde zu Ende gespielt. Es gewinnt, wer dann die meisten Karten hat, bei Gleichstand mehr Joker.</li>
+      <li>Tischmodus (iPad oder Laptop): Das Gerät liegt in der Mitte und dreht sich zum Team, das dran ist, bei einem Einspruch zum einsprechenden Team.</li>
     </ol>
   </div>`;
 }
@@ -64,9 +65,12 @@ function soundLabel(ctx) {
 }
 
 // ---------- Einrichtung ----------
+const sideOf = (t, i) => t.side ?? i % 2;
+
 export function setup(ctx) {
   const s = ctx.setup;
   const n = s.teams.length;
+  const tableOn = ctx.wide && s.table;
   return html`${bar(html`<button class="link" data-action="home">Zurück</button>`)}
   <main class="stack" style="gap:0">
     <section class="block" style="border-top:0;padding-top:0">
@@ -76,6 +80,7 @@ export function setup(ctx) {
           (t, i) => html`<div class="team-row">
             ${swatch(i)}
             <input class="field" data-input="team-name" data-i="${i}" value="${t.name}" maxlength="20" aria-label="Name Team ${i + 1}" autocomplete="off" />
+            ${tableOn ? html`<button class="chip side-btn" data-action="side" data-i="${i}" aria-label="Team ${i + 1} sitzt ${sideOf(t, i) ? 'gegenüber' : 'hier'}">${sideOf(t, i) ? 'gegenüber' : 'hier'}</button>` : ''}
             <button class="icon-btn" data-action="team-remove" data-i="${i}" aria-label="Team ${i + 1} entfernen" ${n <= 1 ? 'disabled' : ''}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
             </button>
@@ -85,6 +90,17 @@ export function setup(ctx) {
         ${n === 1 ? html`<p class="note">Solo: kein Einspruch, nach 3 Fehlern ist Schluss.</p>` : ''}
       </div>
     </section>
+
+    ${ctx.wide
+      ? html`<section class="block">
+          <div class="row"><span class="spacer">Tischmodus</span>
+            <div class="seg" style="width:180px">${[[true, 'An'], [false, 'Aus']].map(([v, l]) => html`<button data-action="table" data-v="${v}" aria-pressed="${!!s.table === v}">${l}</button>`)}</div>
+          </div>
+          <p class="note">${s.table
+            ? 'Das Gerät liegt in der Mitte und dreht sich zum Team, das dran ist. Bei jedem Team wählen: sitzt hier (auf deiner Seite) oder gegenüber.'
+            : 'Für ein Gerät, das flach in der Mitte des Tisches liegt.'}</p>
+        </section>`
+      : ''}
 
     <section class="block">
       <span class="eyebrow">Ziel: Karten pro Team</span>
@@ -239,14 +255,17 @@ export function game(ctx) {
 
   let body;
   if (g.phase === 'listen') {
-    body = html`
-      <div class="turn-head"><h2>${p.name}</h2><span class="muted small">ist dran</span></div>
-      ${dial(ctx)}
-      <div class="eyebrow">Wo gehört der Song hin?</div>
-      ${timelineSelect(p.timeline, S, ui.slot, (i) => html`<button class="slot ${ui.slot === i ? 'chosen' : ''}" data-action="slot" data-i="${i}" aria-label="${slotName(p.timeline, S, i)}">${ui.slot === i ? 'hier einordnen' : slotName(p.timeline, S, i)}</button>`)}
-      <div class="footer-actions stack">
-        <button class="btn primary block" data-action="place" ${ui.slot === null ? 'disabled' : ''}>Einordnen</button>
-        ${p.jokers > 0 ? html`<button class="link" data-action="skip">Song überspringen (1 Joker)</button>` : ''}
+    body = html`<div class="side">
+        <div class="turn-head"><h2>${p.name}</h2><span class="muted small">ist dran</span></div>
+        ${dial(ctx)}
+        <div class="footer-actions stack">
+          <button class="btn primary block" data-action="place" ${ui.slot === null ? 'disabled' : ''}>Einordnen</button>
+          ${p.jokers > 0 ? html`<button class="link" data-action="skip">Song überspringen (1 Joker)</button>` : ''}
+        </div>
+      </div>
+      <div class="board">
+        <div class="eyebrow">Wo gehört der Song hin?</div>
+        ${timelineSelect(p.timeline, S, ui.slot, (i) => html`<button class="slot ${ui.slot === i ? 'chosen' : ''}" data-action="slot" data-i="${i}" aria-label="${slotName(p.timeline, S, i)}">${ui.slot === i ? 'hier einordnen' : slotName(p.timeline, S, i)}</button>`)}
       </div>`;
   } else if (g.phase === 'placed') {
     const cands = g.players.map((x, i) => ({ x, i })).filter(({ x }) => canChallenge(g, x.id));
@@ -261,7 +280,7 @@ export function game(ctx) {
       if (ui.challenger && ui.challengeSlot === i) return { cls: 'chosen', text: 'hier' };
       return null;
     };
-    body = html`
+    body = html`<div class="side">
       <div class="turn-head"><h2>Einspruch?</h2><span class="muted small">${p.name} hat gesetzt</span></div>
       ${dial(ctx)}
       ${ui.challenger
@@ -272,18 +291,22 @@ export function game(ctx) {
               <div class="chips">${cands.map(({ x, i }) => html`<button class="chip" data-action="challenge" data-p="${x.id}">${swatch(i)} ${x.name}</button>`)}</div>
             </div>`
           : html`<p class="note">Kein weiteres Team kann Einspruch einlegen.</p>`}
-      ${timelineSelect(p.timeline, S, null, (i) => {
-        const l = labelFor(i);
-        if (l) return html`<button class="slot ${l.cls}" style="${l.color ? `--team:${l.color}` : ''}" ${ui.challenger && l.cls === 'chosen' ? '' : 'disabled'} data-action="cslot" data-i="${i}">${l.text}</button>`;
-        const selectable = ui.challenger && free.has(i);
-        return html`<button class="slot" data-action="cslot" data-i="${i}" ${selectable ? '' : 'disabled'} aria-label="${slotName(p.timeline, S, i)}">${selectable ? slotName(p.timeline, S, i) : ''}</button>`;
-      })}
       <div class="footer-actions stack">
         ${ui.challenger
           ? html`<button class="btn primary block" data-action="challenge-confirm" ${ui.challengeSlot === null ? 'disabled' : ''}>Einspruch einlegen</button>
               <button class="link" data-action="challenge-cancel">Abbrechen</button>`
           : html`<button class="btn primary block" data-action="reveal">Aufdecken</button>
               ${g.current.challenges.length ? '' : html`<button class="link" data-action="unplace">Lücke ändern</button>`}`}
+      </div>
+      </div>
+      <div class="board">
+      <div class="eyebrow">Zeitleiste ${p.name}</div>
+      ${timelineSelect(p.timeline, S, null, (i) => {
+        const l = labelFor(i);
+        if (l) return html`<button class="slot ${l.cls}" style="${l.color ? `--team:${l.color}` : ''}" ${ui.challenger && l.cls === 'chosen' ? '' : 'disabled'} data-action="cslot" data-i="${i}">${l.text}</button>`;
+        const selectable = ui.challenger && free.has(i);
+        return html`<button class="slot" data-action="cslot" data-i="${i}" ${selectable ? '' : 'disabled'} aria-label="${slotName(p.timeline, S, i)}">${selectable ? slotName(p.timeline, S, i) : ''}</button>`;
+      })}
       </div>`;
   } else {
     body = revealView(ctx);
@@ -292,7 +315,7 @@ export function game(ctx) {
   return html`${bar(menu)}
     ${g.finalRound && g.phase !== 'over' ? html`<div class="banner">Letzte Runde. Ein Team hat das Ziel erreicht.</div>` : ''}
     ${scores(g)}
-    <main>${body}</main>`;
+    <main class="play">${body}</main>`;
 }
 
 // Beschriftung einer Lücke: früher als, zwischen, später als.
@@ -348,7 +371,7 @@ function revealView(ctx) {
   const guessed = cur.guessed;
   const isOver = g.phase === 'over';
   const nextName = isOver ? null : g.players[(g.turn + 1) % g.players.length].name;
-  return html`
+  return html`<div class="side">
     <div class="reveal">
       ${song.img || ctx.artFor(song.id) ? html`<img src="${song.img || ctx.artFor(song.id)}" alt="" />` : html`<div class="noart"></div>`}
       <div>
@@ -365,12 +388,15 @@ function revealView(ctx) {
           <button class="btn" data-action="guess" data-v="yes">Ja, +1 Joker</button>
         </div>`
       : html`<p class="note">${guessed ? `${p.name} bekommt einen Joker.` : 'Kein Joker.'}</p>`}
-    <div class="eyebrow" style="margin-top:6px">Zeitleiste ${p.name}</div>
-    <div class="timeline" style="gap:6px">${tl}</div>
     <div class="footer-actions">
       ${isOver
         ? html`<button class="btn primary block" data-action="results">Ergebnis</button>`
         : html`<button class="btn primary block" data-action="next">Weiter: ${nextName}</button>`}
+    </div>
+    </div>
+    <div class="board">
+      <div class="eyebrow" style="margin-top:6px">Zeitleiste ${p.name}</div>
+      <div class="timeline cards">${tl}</div>
     </div>`;
 }
 

@@ -132,9 +132,11 @@ details[open] summary { margin-bottom: 8px; }
 
 /* Punktestand: kompaktes Raster, alle Teams sichtbar (bis 10) */
 .scores {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 0 0 14px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 0 0 14px;
 }
-.scores.many { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+.scores.many { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+.score .row { flex-wrap: wrap; row-gap: 2px; }
+.score .of { white-space: nowrap; }
 .score {
   min-width: 0; padding: 7px 9px; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--surface);
@@ -232,3 +234,61 @@ main { padding-bottom: 8px; }
 .rules ol { padding-left: 20px; margin: 0; }
 .rules li { margin-bottom: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Spielansicht: Bedienung (side) und Zeitleiste (board).
+   Handy: eine Spalte, Knoepfe unten. Ab 900 px: zwei Spalten, Karten liegen quer. */
+.play { display: flex; flex-direction: column; }
+.play > .side { display: contents; }
+.play > .board { order: 1; }
+.play > .side > .footer-actions { order: 2; }
+.timeline.cards { gap: 6px; }
+.side-btn { min-width: 104px; justify-content: center; }
+
+/* Tischmodus: Bildschirm dreht sich zur Seite des Teams am Zug */
+body { transition: transform .5s ease; }
+body.flip { transform: rotate(180deg); }
+body.no-anim, body.no-anim * { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+
+@media (min-width: 900px) {
+  #app.view-game { max-width: 1360px; padding-left: 36px; padding-right: 36px; }
+  .view-game .scores { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .view-game .scores .count { font-size: 24px; }
+  .view-game .score .name { font-size: 15px; }
+
+  .play { display: grid; grid-template-columns: 340px 1fr; gap: 0 44px; align-items: start; }
+  .play > .side { display: flex; flex-direction: column; gap: 4px; }
+  .play > .side > .footer-actions { position: static; border-top: 0; background: none; padding-top: 6px; }
+  .turn-head h2 { font-size: 30px; }
+  .dial { width: 184px; height: 184px; }
+  .dial .holes { grid-template-columns: repeat(7, 9px); gap: 9px; }
+  .dial .holes span { width: 9px; height: 9px; }
+
+  /* Karten liegen nebeneinander, Luecken sind senkrechte Streifen zum Antippen */
+  .board .timeline { flex-direction: row; flex-wrap: wrap; align-items: stretch; row-gap: 18px; margin-top: 12px; }
+  .board .timeline.cards { gap: 18px 12px; }
+  .board .card {
+    flex: 0 0 136px; min-height: 158px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; padding: 14px;
+  }
+  .board .card .year { font-size: 30px; line-height: 1; }
+  .board .card .meta div { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .board .card .meta .muted { -webkit-line-clamp: 2; }
+  .board .slot {
+    flex: 0 0 52px; width: 52px; min-height: 158px; flex-direction: column; padding: 10px 0; gap: 14px; font-size: 0;
+    background: radial-gradient(circle, var(--line-strong) 4px, transparent 4.5px) center / 14px 14px no-repeat;
+  }
+  .board .slot::before, .board .slot::after { width: 1px; height: auto; flex: 1; }
+  .board .slot:hover { background-image: radial-gradient(circle, var(--accent) 4px, transparent 4.5px); }
+  .board .slot[disabled] { background: none; }
+  .board .slot.chosen, .board .slot.taken {
+    flex-basis: 136px; width: 136px; margin: 0 8px; padding: 12px; font-size: 16px; text-align: center; justify-content: center;
+    border-radius: var(--radius); background: var(--surface);
+  }
+  .board .slot.chosen::before, .board .slot.chosen::after, .board .slot.taken::before, .board .slot.taken::after { display: none; }
+  .board .slot.chosen { border: 2px dashed var(--accent); }
+  .board .slot.taken { border: 2px solid var(--team, var(--ink)); }
+
+  .reveal { grid-template-columns: 120px 1fr; }
+  .reveal img, .reveal .noart { width: 120px; height: 120px; }
+  .reveal .big { font-size: 52px; }
+}

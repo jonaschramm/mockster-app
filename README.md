@@ -30,6 +30,18 @@ Ein Gerät reicht: Es liegt in der Mitte oder wird weitergegeben. Der Spielstand
 
 Spotify-Login per PKCE (kein Secret im Code), App „Music Guess“ im Spotify-Dashboard, Personal-Tier: höchstens 5 freigeschaltete Konten zusätzlich zum Besitzer. Weitere Konten unter *User Management* eintragen.
 
+## iPad-App und Tischmodus
+
+Auf großen Bildschirmen (ab 900 px, iPad oder Laptop) liegen die Karten quer, die Lücken tippt man direkt an. Im **Tischmodus** liegt das Gerät flach in der Mitte: Jedes Team sitzt „hier“ oder „gegenüber“, und der Bildschirm dreht sich zum Team am Zug, bei einem Einspruch zum einsprechenden Team.
+
+`ios/` enthält eine kleine iPad-App (SwiftUI + WKWebView), die die Website im Vollbild zeigt: nur quer, Bildschirm bleibt an, Ton auch im Stumm-Modus, Tischmodus standardmäßig an.
+
+```sh
+cd ios && ./install.sh   # iPad per Kabel verbinden; baut, installiert und startet
+```
+
+Mit dem kostenlosen Personal Team läuft die App 7 Tage, dann `./install.sh` erneut ausführen. Beim ersten Mal auf dem iPad dem Entwickler vertrauen: Einstellungen > Allgemein > VPN und Geräteverwaltung. Inhalte kommen von der Website, Updates brauchen also keine Neuinstallation.
+
 ## Songliste
 
 `data/songs.json`: 402 geprüfte Songs (143 deutsch, 259 international, 1950er bis 2020er) mit Originaljahr, Spotify-ID, iTunes-ID und Cover. Alle sind auf Spotify (Markt DE) und als iTunes-Vorschau abspielbar.

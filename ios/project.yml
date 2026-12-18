@@ -1,0 +1,39 @@
+# iPad-App: zeigt die Web-App im Vollbild. Erzeugen mit `xcodegen generate`, installieren mit ./install.sh
+name: Mockster
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "2"      # nur iPad
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 4VF99DB4PW     # Personal Team (kostenlos): App laeuft 7 Tage, dann neu installieren
+    CODE_SIGN_STYLE: Automatic
+    MOCKSTER_URL: "https://jonaschramm.github.io/mockster-app/"
+targets:
+  Mockster:
+    type: application
+    platform: iOS
+    sources:
+      - path: Mockster
+    info:
+      path: Mockster/Info.plist
+      properties:
+        CFBundleDisplayName: Mockster
+        CFBundleDevelopmentRegion: de
+        MocksterURL: $(MOCKSTER_URL)
+        UILaunchScreen:
+          UIColorName: Grund
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true   # nur fuer Tests im Simulator gegen den lokalen Server
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.jonaschramm.mockster
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

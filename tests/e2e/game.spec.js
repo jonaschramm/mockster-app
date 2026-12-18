@@ -174,3 +174,47 @@ test('Leerer Stapel: Spiel endet sauber mit Rangliste', async ({ page }) => {
   await expect(page.locator('[data-action="again"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Tischmodus: Bildschirm dreht sich zum Team am Zug und zum Einspruch', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'nur auf grossen Bildschirmen');
+  const errors = watchErrors(page);
+  await page.goto('./?test&seed=5&teams=Hier,Drueben');
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="table"][data-v="true"]').click();
+  // Team 1 sitzt hier, Team 2 gegenueber (Standard), Team 2 einmal hin und zurueck schalten
+  await expect(page.locator('[data-action="side"][data-i="1"]')).toHaveText('gegenüber');
+  await page.locator('[data-action="side"][data-i="1"]').click();
+  await expect(page.locator('[data-action="side"][data-i="1"]')).toHaveText('hier');
+  await page.locator('[data-action="side"][data-i="1"]').click();
+  await page.locator('[data-action="start"]').click();
+
+  const flipped = () => page.evaluate(() => document.body.classList.contains('flip'));
+  expect(await flipped()).toBe(false);
+
+  // Team 1 setzt, Team 2 legt Einspruch ein: Bildschirm dreht sich zu Team 2
+  let s = await state(page);
+  await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
+  await page.locator('[data-action="place"]').click();
+  await page.locator('[data-action="challenge"]').first().click();
+  expect(await flipped()).toBe(true);
+  await page.locator('[data-action="challenge-cancel"]').click();
+  expect(await flipped()).toBe(false);
+  await page.locator('[data-action="reveal"]').click();
+  await page.locator('[data-action="next"]').click();
+
+  // Team 2 ist dran: gedreht; Klicks funktionieren auch gedreht
+  expect(await flipped()).toBe(true);
+  s = await state(page);
+  await page.locator(`[data-action="slot"][data-i="${rightSlot(s)}"]`).click();
+  await page.locator('[data-action="place"]').click();
+  if ((await state(page)).game.phase === 'placed') await page.locator('[data-action="reveal"]').click();
+  await page.locator('[data-action="next"]').click();
+  expect(await flipped()).toBe(false);
+
+  // Ergebnis zeigt wieder zur eigenen Seite
+  await page.locator('[data-action="menu"]').click();
+  await page.locator('[data-action="quit-ask"]').click();
+  await page.locator('[data-action="quit"]').click();
+  expect(await flipped()).toBe(false);
+  expect(errors).toEqual([]);
+});

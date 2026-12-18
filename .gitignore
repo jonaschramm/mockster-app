@@ -6,3 +6,6 @@ test-results/
 playwright-report/
 .DS_Store
 *.log
+ios/build/
+ios/Mockster.xcodeproj/
+ios/Mockster/Info.plist

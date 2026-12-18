@@ -480,10 +480,56 @@ export function over(ctx) {
   <div class="footer-actions stack">
     <button class="btn primary block" data-action="again">Nochmal mit denselben Teams</button>
     <button class="btn block" data-action="home">Startseite</button>
+    <div class="row" style="justify-content:center;gap:22px">
+      <button class="link" data-action="fix">Korrigieren</button>
+      ${ctx.history?.length ? html`<button class="link" data-action="undo">Letzten Schritt zurücknehmen</button>` : ''}
+    </div>
   </div>`;
 }
 
 // ---------- Overlays ----------
+// Korrigieren: Joker, Leben und Karten von Hand richtigstellen
+function fixSheet(ctx) {
+  const g = ctx.game;
+  const S = ctx.songMap;
+  const sel = ctx.ui.fixCard;
+  const cur = g.current;
+  const lost = cur?.result && !g.players.some((p) => p.timeline.includes(cur.songId));
+  const step = (action, p, value, min, max) => html`<span class="stepper">
+      <button class="icon-btn" data-action="${action}" data-p="${p.id}" data-d="-1" aria-label="weniger" ${value <= min ? 'disabled' : ''}>−</button>
+      <span class="num">${value}</span>
+      <button class="icon-btn" data-action="${action}" data-p="${p.id}" data-d="1" aria-label="mehr" ${value >= max ? 'disabled' : ''}>+</button>
+    </span>`;
+  return html`<h2 style="margin-bottom:6px">Korrigieren</h2>
+    <p class="note first">Falls sich jemand vertippt hat. Karte antippen, dann entfernen oder einem anderen Team geben.</p>
+    ${ctx.history?.length ? html`<button class="btn block" style="margin-top:10px" data-action="undo">Letzten Schritt zurücknehmen</button>` : ''}
+    <div class="fix-list">
+      ${lost
+        ? html`<div class="fix-team">
+            <div class="row"><b class="spacer">Aufgedeckt: ${S[cur.songId].year} · ${S[cur.songId].title}</b></div>
+            <div class="chips">${g.players.map((p) => html`<button class="chip" data-action="fix-give" data-to="${p.id}" data-id="${cur.songId}">${p.name} bekommt sie</button>`)}</div>
+          </div>`
+        : ''}
+      ${g.players.map(
+        (p, i) => html`<div class="fix-team">
+          <div class="row">${avatar(i, photoOf(ctx, g.avatars?.[i]))}<b class="spacer">${p.name}</b>
+            <span class="small muted">Joker</span>${step('fix-jokers', p, p.jokers, 0, g.settings.maxJokers)}
+            ${p.lives != null ? html`<span class="small muted">Leben</span>${step('fix-lives', p, p.lives, 1, 9)}` : ''}
+          </div>
+          <div class="chips fix-cards">
+            ${p.timeline.map((id) => html`<button class="chip" data-action="fix-card" data-p="${p.id}" data-id="${id}" aria-pressed="${sel?.id === id}">${S[id].year} · ${S[id].title}</button>`)}
+          </div>
+          ${sel && sel.p === p.id
+            ? html`<div class="chips fix-act">
+                <button class="chip" data-action="fix-remove" data-p="${p.id}" data-id="${sel.id}">Entfernen</button>
+                ${g.players.filter((x) => x.id !== p.id).map((x) => html`<button class="chip" data-action="fix-give" data-to="${x.id}" data-id="${sel.id}">Zu ${x.name}</button>`)}
+              </div>`
+            : ''}
+        </div>`,
+      )}
+    </div>`;
+}
+
 export function sheet(ctx) {
   if (!ctx.ui.sheet) return '';
   let inner;
@@ -544,9 +590,13 @@ export function sheet(ctx) {
         </div>
         ${team?.profileId ? html`<button class="btn block" data-action="profile-clear">Ohne Profil</button>` : ''}
       </div>`;
+  } else if (ctx.ui.sheet === 'fix' && ctx.game) {
+    inner = fixSheet(ctx);
   } else if (ctx.ui.sheet === 'menu') {
     inner = html`<h2 style="margin-bottom:12px">Menü</h2>
       <div class="stack">
+        <button class="btn block" data-action="fix">Korrigieren: Joker und Karten</button>
+        ${ctx.history?.length ? html`<button class="btn block" data-action="undo">Letzten Schritt zurücknehmen</button>` : ''}
         <button class="btn block" data-action="rules">Regeln</button>
         ${ctx.game?.table ? html`<p class="note" style="margin:0">Sitzordnung: Reihe an ihrer Kopfzeile an die Kante ziehen, an der das Team sitzt.</p>` : ''}
         ${ctx.game?.seats ? html`<button class="btn block" data-action="seats-auto">Sitzordnung automatisch</button>` : ''}

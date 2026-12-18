@@ -634,3 +634,16 @@ body.no-anim, body.no-anim * { transition: none !important; animation: none !imp
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   }
 }
+
+/* Korrigieren */
+.sheet { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
+.fix-list { margin-top: 12px; }
+.fix-team { padding: 12px 0; border-top: 1px solid var(--line); }
+.fix-team .row { gap: 8px; }
+.fix-team .avatar { --s: 30px; }
+.fix-cards, .fix-act { margin-top: 8px; gap: 6px; }
+.fix-cards .chip { min-height: 32px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.fix-act .chip { min-height: 32px; border-color: var(--ink); }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper .icon-btn { width: 32px; height: 32px; font-size: 18px; line-height: 1; }
+.stepper .num { min-width: 1.2em; text-align: center; font-weight: 600; }

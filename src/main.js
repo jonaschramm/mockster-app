@@ -60,6 +60,7 @@ const ctx = {
   saved: null,
   ui: { slot: null, challenger: null, challengeSlot: null, sheet: null, confirmQuit: false },
   profiles: store.read('profiles', []),
+  history: [],
   audio: null,
   audioStatus: { playing: false, loading: false, error: null },
   spotify: { loggedIn: sp.isLoggedIn(), user: null, premium: null, devices: [], sdk: sp.sdkSupported(), browser: null, error: null },
@@ -269,6 +270,7 @@ function startGame() {
       ...(TEST && params.get('secs') ? { seconds: Number(params.get('secs')) } : {}),
     },
   });
+  ctx.history = [];
   ctx.game.table = !!(s.table && WIDE);
   ctx.game.seats = !coop && validSeats(s.seats, names.length) ? s.seats : null;
   ctx.game.avatars = coop ? [null] : s.teams.map((t) => (ctx.profiles.some((p) => p.id === t.profileId) ? t.profileId : null));
@@ -318,6 +320,11 @@ function apply(fn) {
   try {
     const before = ctx.game;
     ctx.game = fn(ctx.game);
+    // Verlauf fuer "Letzten Schritt zuruecknehmen" (nur im Speicher, die letzten 30 Schritte)
+    if (before && ctx.game !== before) {
+      ctx.history.push(before);
+      if (ctx.history.length > 30) ctx.history.shift();
+    }
     fx(effects(before, ctx.game));
     if (ctx.game.phase === 'reveal' || (ctx.game.phase === 'over' && before.phase !== 'over' && ctx.game.current)) {
       if (!TEST) store.pushRecent(ctx.game.current.songId);
@@ -337,6 +344,7 @@ const actions = {
   async resume() {
     ctx.game = store.read('game');
     if (!ctx.game) return;
+    ctx.history = [];
     resetUi();
     ctx.ui.results = false;
     ctx.view = 'game';
@@ -605,6 +613,43 @@ const actions = {
   },
   menu() {
     ctx.ui.sheet = 'menu';
+  },
+  // ---------- Korrigieren ----------
+  undo() {
+    const prev = ctx.history.pop();
+    if (!prev) return;
+    const song = ctx.game?.current?.songId;
+    ctx.game = prev;
+    ctx.fx = null;
+    resetUi();
+    ctx.ui.results = false;
+    saveGame();
+    if (ctx.game.current?.songId !== song) prepareCurrent();
+    toast('Letzter Schritt zurückgenommen');
+  },
+  fix() {
+    ctx.ui.sheet = 'fix';
+    ctx.ui.fixCard = null;
+  },
+  'fix-jokers'(el) {
+    const p = ctx.game.players.find((x) => x.id === el.dataset.p);
+    apply((g) => E.setJokers(g, p.id, p.jokers + Number(el.dataset.d)));
+  },
+  'fix-lives'(el) {
+    const p = ctx.game.players.find((x) => x.id === el.dataset.p);
+    apply((g) => E.setLives(g, p.id, p.lives + Number(el.dataset.d)));
+  },
+  'fix-card'(el) {
+    const same = ctx.ui.fixCard?.id === el.dataset.id;
+    ctx.ui.fixCard = same ? null : { p: el.dataset.p, id: el.dataset.id };
+  },
+  'fix-remove'(el) {
+    apply((g) => E.removeCard(g, el.dataset.p, el.dataset.id));
+    ctx.ui.fixCard = null;
+  },
+  'fix-give'(el) {
+    apply((g) => E.giveCard(g, el.dataset.to, el.dataset.id, songMap));
+    ctx.ui.fixCard = null;
   },
   'quit-ask'() {
     ctx.ui.confirmQuit = true;

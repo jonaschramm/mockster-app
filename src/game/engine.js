@@ -315,3 +315,53 @@ export function ranking(state) {
     .slice()
     .sort((a, b) => b.timeline.length - a.timeline.length || b.jokers - a.jokers);
 }
+
+// ---------- Korrekturen (Menue "Korrigieren") ----------
+// Von Hand richtigstellen, wenn sich jemand vertippt hat. Das Spiel endet dadurch nicht von selbst;
+// ist es schon vorbei, wird die Rangliste neu berechnet.
+function afterFix(state) {
+  if (state.phase === 'over' && state.players.length > 1) endByRanking(state, state.winner?.reason || 'quit');
+  return state;
+}
+const playerOf = (state, id) => {
+  const p = state.players.find((x) => x.id === id);
+  if (!p) throw new Error('Unbekanntes Team');
+  return p;
+};
+
+export function setJokers(prev, playerId, n) {
+  const state = clone(prev);
+  playerOf(state, playerId).jokers = Math.max(0, Math.min(state.settings.maxJokers, n));
+  return afterFix(state);
+}
+
+export function setLives(prev, playerId, n) {
+  const state = clone(prev);
+  const p = playerOf(state, playerId);
+  if (p.lives == null) return prev;
+  p.lives = Math.max(1, Math.min(9, n));
+  return state;
+}
+
+// Karte aus einer Reihe nehmen (auf den Ablagestapel).
+export function removeCard(prev, playerId, songId) {
+  const state = clone(prev);
+  const p = playerOf(state, playerId);
+  if (!p.timeline.includes(songId)) return prev;
+  p.timeline = p.timeline.filter((id) => id !== songId);
+  state.discard.push(songId);
+  if (state.current?.songId === songId && state.current.result) Object.assign(state.current.result, { cardTo: null, fixed: true });
+  return afterFix(state);
+}
+
+// Karte einem Team geben: aus einer anderen Reihe oder vom Ablagestapel (z. B. die gerade aufgedeckte).
+export function giveCard(prev, playerId, songId, songs) {
+  const state = clone(prev);
+  const to = playerOf(state, playerId);
+  if (to.timeline.includes(songId)) return prev;
+  for (const p of state.players) p.timeline = p.timeline.filter((id) => id !== songId);
+  state.discard = state.discard.filter((id) => id !== songId);
+  to.timeline = insertSorted(to.timeline, songId, songs);
+  if (state.current?.songId === songId && state.current.result) Object.assign(state.current.result, { cardTo: to.id, pending: false, lost: false, fixed: true });
+  return afterFix(state);
+}

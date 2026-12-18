@@ -455,3 +455,45 @@ test('Genres und Spielmodi: Weihnachten, Profi, Blitz, Gemeinsam', async ({ page
   await expect(page.locator('.zone')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('Korrigieren: Joker, verlorene Karte geben, Karte verschieben, zuruecknehmen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'ipad', 'nur iPad');
+  const errors = watchErrors(page);
+  await page.goto('./?test&seed=3&teams=A,B');
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="start"]').click();
+  const openFix = async () => {
+    await page.locator('[data-action="menu"]').click();
+    await page.locator('.sheet [data-action="fix"]').click();
+    await expect(page.locator('.sheet h2')).toHaveText('Korrigieren');
+  };
+  // Joker nachtraeglich geben
+  await openFix();
+  await page.locator('.sheet [data-action="fix-jokers"][data-p="p1"][data-d="1"]').click();
+  expect((await state(page)).game.players[1].jokers).toBe(3);
+  await page.locator('.sheet [data-action="close-sheet"]').last().click();
+
+  // Vertippt: Karte in die falsche Luecke, danach doch dem Team geben
+  let s = await state(page);
+  const id = s.game.current.songId;
+  await dragTo(page, rightSlot(s) === 0 ? 1 : 0);
+  const reveal = page.locator('[data-action="reveal"]');
+  if (await reveal.count()) await reveal.click();
+  s = await state(page);
+  expect(s.game.current.result.correct).toBe(false);
+  await openFix();
+  await page.locator('.sheet [data-action="fix-give"][data-to="p0"]').click();
+  s = await state(page);
+  expect(s.game.players[0].timeline).toContain(id);
+
+  // Karte zu Team B verschieben, dann zuruecknehmen
+  await page.locator(`.sheet [data-action="fix-card"][data-id="${id}"]`).click();
+  await page.locator('.sheet [data-action="fix-give"][data-to="p1"]').click();
+  s = await state(page);
+  expect(s.game.players[1].timeline).toContain(id);
+  expect(s.game.players[0].timeline).not.toContain(id);
+  await page.locator('.sheet [data-action="undo"]').click();
+  s = await state(page);
+  expect(s.game.players[0].timeline).toContain(id);
+  expect(errors).toEqual([]);
+});

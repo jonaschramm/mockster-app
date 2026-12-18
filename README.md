@@ -27,6 +27,7 @@ Ein Gerät reicht: Es liegt in der Mitte oder wird weitergegeben. Der Spielstand
 - **Raten:** Alle dürfen raten; wer Titel und Interpret zuerst nennt, tippt in seiner Reihe auf „Erraten“ und bekommt 1 Joker.
 - **Profile:** Name und Foto, auf dem Gerät gespeichert, löschbar. Das Foto steht in der Kopfzeile der Reihe und leuchtet beim Team am Zug.
 - **Sitzordnung:** Im Tischmodus jede Reihe an ihrer Kopfzeile an eine andere Kante ziehen, auch übers Eck.
+- **Korrigieren:** Im Menü (Spiel) und auf dem Ergebnisbildschirm: Joker und Leben mit Plus und Minus, Karten entfernen oder einem anderen Team geben, eine verlorene Karte doch vergeben, letzten Schritt zurücknehmen (bis zu 30 Schritte).
 - **Animationen:** Austeilen, Ablegen, Umdrehen mit hochzählender Jahreszahl, Ring bei richtig, Schütteln bei falsch, Joker +1. Bei „Bewegung reduzieren“ aus.
 
 ## Ton

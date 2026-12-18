@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createGame, place, challenge, reveal, next, skip, markGuess, unmarkGuess, timeUp,
+  createGame, place, challenge, reveal, next, skip, markGuess, unmarkGuess, timeUp, setJokers, removeCard, giveCard, endNow,
   isCorrectSlot, insertSorted, freeChallengeSlots, canChallenge, ranking,
 } from '../../src/game/engine.js';
 import { createRng } from '../../src/game/rng.js';
@@ -320,5 +320,47 @@ describe('Spielmodi', () => {
     expect(g.current.result).toMatchObject({ correct: false, timeout: true, year: songs[g0.current.songId].year });
     expect(g.players[0].timeline).toHaveLength(1);
     expect(() => timeUp(g, songs)).toThrow();
+  });
+});
+
+describe('Korrekturen', () => {
+  const songs = { a: { id: 'a', year: 1970 }, b: { id: 'b', year: 1980 }, c: { id: 'c', year: 1990 }, d: { id: 'd', year: 2000 }, e: { id: 'e', year: 2010 } };
+  const g0 = () => createGame({ names: ['A', 'B'], songs, deck: ['a', 'b', 'c', 'd', 'e'], settings: { challenges: false } });
+
+  it('Joker setzen bleibt zwischen 0 und Maximum', () => {
+    const g = g0();
+    expect(setJokers(g, 'p0', 9).players[0].jokers).toBe(g.settings.maxJokers);
+    expect(setJokers(g, 'p1', -1).players[1].jokers).toBe(0);
+    expect(g.players[0].jokers).toBe(2); // Original unveraendert
+  });
+
+  it('Karte entfernen, verschieben und verlorene Karte doch geben', () => {
+    let g = g0(); // A hat a, B hat b, aktuell c
+    g = giveCard(g, 'p1', 'a', songs);
+    expect(g.players[0].timeline).toEqual([]);
+    expect(g.players[1].timeline).toEqual(['a', 'b']);
+    g = removeCard(g, 'p1', 'b');
+    expect(g.players[1].timeline).toEqual(['a']);
+    expect(g.discard).toContain('b');
+    g = giveCard(g, 'p0', 'b', songs);
+    expect(g.discard).not.toContain('b');
+    expect(g.players[0].timeline).toEqual(['b']);
+  });
+
+  it('aufgedeckte Karte nach Fehlgriff dem Team geben', () => {
+    let g = g0();
+    const id = g.current.songId; // c (1990), A hat a (1970): Luecke 0 ist falsch
+    g = place(g, 0, songs);
+    expect(g.current.result.correct).toBe(false);
+    g = giveCard(g, 'p0', id, songs);
+    expect(g.players[0].timeline).toContain(id);
+    expect(g.current.result).toMatchObject({ cardTo: 'p0', fixed: true });
+  });
+
+  it('nach Spielende wird neu gewertet', () => {
+    let g = endNow(g0());
+    expect(g.winner.ids).toEqual(['p0', 'p1']);
+    g = setJokers(g, 'p1', 3);
+    expect(g.winner.ids).toEqual(['p1']);
   });
 });
